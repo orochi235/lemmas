@@ -148,9 +148,10 @@ class PipesDiagram extends HTMLElement {
     const cssVar = (n, f) => cs.getPropertyValue(n).trim() || f;
 
     const C = cssNum('--pp-cell-size', 56);
-    const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.42);
-    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.28);
-    const WALL_W = cssNum('--pp-wall-width', 4);
+    const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.28);
+    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.22);
+    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.18);
+    const WALL_W = cssNum('--pp-wall-width', 3);
     const COL = {
       bg: cssVar('--pp-bg', '#fff'),
       grid: cssVar('--pp-grid', '#e0e0e0'),
@@ -212,8 +213,12 @@ class PipesDiagram extends HTMLElement {
         const isFilled = filled[y][x];
         const fill = isFilled ? COL.filled : COL.empty;
         const cx = x * C + C / 2, cy = y * C + C / 2;
-        const pathD = pipePath(m, x * C, y * C, C, PIPE_W_FRAC, BULB_R_FRAC);
-        parts.push(`<path d="${pathD}" fill="${fill}" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round"/>`);
+        const r = C * ELBOW_R_FRAC;
+        const { fillPath, wallPaths } = pipePaths(m, x * C, y * C, C, PIPE_W_FRAC, BULB_R_FRAC, r);
+        parts.push(`<path d="${fillPath}" fill="${fill}" stroke="none"/>`);
+        for (const wp of wallPaths) {
+          parts.push(`<path d="${wp}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round"/>`);
+        }
 
         if (source && source.x === x && source.y === y) {
           parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.12}" fill="${COL.source}"/>`);
@@ -251,70 +256,156 @@ function escapeXML(s) {
   return s.replace(/[<>&"']/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-// Build SVG path for a pipe cell at (x0, y0) with side-length s.
-// mask: URDL bits.  pipeFrac: pipe width / cell.  bulbFrac: bulb radius / cell.
-function pipePath(mask, x0, y0, s, pipeFrac, bulbFrac) {
+// Build fill + wall paths for a pipe cell.
+// Returns { fillPath, wallPaths[] }. Walls don't include stub tips (open at cell edge).
+function pipePaths(mask, x0, y0, s, pipeFrac, bulbFrac, r) {
   const w = s * pipeFrac;
-  const a = (s - w) / 2;            // distance from cell edge to pipe edge
+  const a = (s - w) / 2;
   const cx = x0 + s / 2, cy = y0 + s / 2;
-  const open = {
-    U: !!(mask & 1), R: !!(mask & 2), D: !!(mask & 4), L: !!(mask & 8),
-  };
+  const open = { U: !!(mask & 1), R: !!(mask & 2), D: !!(mask & 4), L: !!(mask & 8) };
   const stubCount = (open.U + open.R + open.D + open.L);
 
-  // Single-stub: stub rectangle + circular bulb at center.
-  if (stubCount === 1) {
-    const rB = s * bulbFrac;
-    const half = w / 2;
-    // Find stub direction
-    const d = open.U ? 'U' : open.R ? 'R' : open.D ? 'D' : 'L';
-    // Distance from center along stub axis where bulb circle meets stub side:
-    const dAxis = Math.sqrt(rB * rB - half * half);
-    // Build path: stub rectangle from cell edge inward to bulb intersection,
-    // then 270° arc around bulb (going the long way), then close.
-    if (d === 'U') {
-      const yi = cy - dAxis;
-      return `M ${cx - half} ${y0} L ${cx - half} ${yi} A ${rB} ${rB} 0 1 0 ${cx + half} ${yi} L ${cx + half} ${y0} Z`;
-    }
-    if (d === 'D') {
-      const yi = cy + dAxis;
-      return `M ${cx - half} ${y0 + s} L ${cx - half} ${yi} A ${rB} ${rB} 0 1 1 ${cx + half} ${yi} L ${cx + half} ${y0 + s} Z`;
-    }
-    if (d === 'L') {
-      const xi = cx - dAxis;
-      return `M ${x0} ${cy - half} L ${xi} ${cy - half} A ${rB} ${rB} 0 1 1 ${xi} ${cy + half} L ${x0} ${cy + half} Z`;
-    }
-    // R
-    const xi = cx + dAxis;
-    return `M ${x0 + s} ${cy - half} L ${xi} ${cy - half} A ${rB} ${rB} 0 1 0 ${xi} ${cy + half} L ${x0 + s} ${cy + half} Z`;
-  }
+  if (stubCount === 1) return bulbPaths(open, x0, y0, s, w, bulbFrac);
 
-  // ≥2 stubs: rectilinear polygon traced clockwise. Corners get rounded by stroke-linejoin.
+  const segs = buildSegs(open, x0, y0, s, a);
+  const cornerR = Math.min(r, a * 0.95);
+  const fillPath = buildClosedPath(segs, cornerR);
+  const wallPaths = buildWallRuns(segs, cornerR);
+  return { fillPath, wallPaths };
+}
+
+function buildSegs(open, x0, y0, s, a) {
   const X0 = x0, X1 = x0 + a, X2 = x0 + s - a, X3 = x0 + s;
   const Y0 = y0, Y1 = y0 + a, Y2 = y0 + s - a, Y3 = y0 + s;
-  const pts = [];
-  // U side: from (X1,Y1) walk clockwise
-  pts.push([X1, Y1]);
-  if (open.U) { pts.push([X1, Y0]); pts.push([X2, Y0]); pts.push([X2, Y1]); }
-  else { pts.push([X2, Y1]); }
-  if (open.R) { pts.push([X3, Y1]); pts.push([X3, Y2]); pts.push([X2, Y2]); }
-  else { pts.push([X2, Y2]); }
-  if (open.D) { pts.push([X2, Y3]); pts.push([X1, Y3]); pts.push([X1, Y2]); }
-  else { pts.push([X1, Y2]); }
-  if (open.L) { pts.push([X0, Y2]); pts.push([X0, Y1]); pts.push([X1, Y1]); }
-  // else closes back to start
+  const segs = [];
+  let cur = [X1, Y1];
+  const go = (to, isTip) => { segs.push({ from: cur, to, isTip }); cur = to; };
 
-  // Deduplicate consecutive points (when both adjacent sides are open, the corner
-  // between them merges and we don't want collinear redundant vertices).
-  const cleaned = [];
-  for (const p of pts) {
-    if (!cleaned.length || cleaned[cleaned.length - 1][0] !== p[0] || cleaned[cleaned.length - 1][1] !== p[1]) cleaned.push(p);
+  if (open.U) { go([X1, Y0], false); go([X2, Y0], true); go([X2, Y1], false); }
+  else go([X2, Y1], false);
+  if (open.R) { go([X3, Y1], false); go([X3, Y2], true); go([X2, Y2], false); }
+  else go([X2, Y2], false);
+  if (open.D) { go([X2, Y3], false); go([X1, Y3], true); go([X1, Y2], false); }
+  else go([X1, Y2], false);
+  if (open.L) { go([X0, Y2], false); go([X0, Y1], true); go([X1, Y1], false); }
+  else go([X1, Y1], false);
+  return segs;
+}
+
+function unitVec(p, q) {
+  const dx = q[0] - p[0], dy = q[1] - p[1];
+  const len = Math.hypot(dx, dy) || 1;
+  return [dx / len, dy / len];
+}
+
+function buildClosedPath(segs, r) {
+  const n = segs.length;
+  const verts = segs.map(s => s.from);
+  let d = '';
+  let started = false;
+
+  for (let i = 0; i < n; i++) {
+    const prevSeg = segs[(i - 1 + n) % n];
+    const nextSeg = segs[i];
+    const v = verts[i];
+    const round = !prevSeg.isTip && !nextSeg.isTip;
+
+    if (round) {
+      const prev = verts[(i - 1 + n) % n];
+      const next = verts[(i + 1) % n];
+      const inDir = unitVec(prev, v);
+      const outDir = unitVec(v, next);
+      const entry = [v[0] - r * inDir[0], v[1] - r * inDir[1]];
+      const exit = [v[0] + r * outDir[0], v[1] + r * outDir[1]];
+      const cross = inDir[0] * outDir[1] - inDir[1] * outDir[0];
+      const sweep = cross > 0 ? 1 : 0;
+      if (!started) { d += `M ${entry[0]} ${entry[1]}`; started = true; }
+      else d += ` L ${entry[0]} ${entry[1]}`;
+      d += ` A ${r} ${r} 0 0 ${sweep} ${exit[0]} ${exit[1]}`;
+    } else {
+      if (!started) { d += `M ${v[0]} ${v[1]}`; started = true; }
+      else d += ` L ${v[0]} ${v[1]}`;
+    }
   }
-
-  let d = `M ${cleaned[0][0]} ${cleaned[0][1]}`;
-  for (let i = 1; i < cleaned.length; i++) d += ` L ${cleaned[i][0]} ${cleaned[i][1]}`;
   d += ' Z';
   return d;
+}
+
+function buildWallRuns(segs, r) {
+  const n = segs.length;
+  // Find a tip to anchor the start; if no tips, the whole loop is one closed wall.
+  let firstTip = -1;
+  for (let i = 0; i < n; i++) if (segs[i].isTip) { firstTip = i; break; }
+  if (firstTip === -1) {
+    // No exposed tips (shouldn't happen with stubCount > 0 in our cases, but fallback)
+    return [buildClosedPath(segs, r)];
+  }
+
+  const runs = [];
+  let cur = null;
+  for (let k = 1; k <= n; k++) {
+    const i = (firstTip + k) % n;
+    if (segs[i].isTip) {
+      if (cur) { runs.push(cur); cur = null; }
+    } else {
+      if (!cur) cur = [];
+      cur.push(i);
+    }
+  }
+  if (cur) runs.push(cur);
+
+  return runs.map(run => buildOpenRunPath(segs, run, r));
+}
+
+function buildOpenRunPath(segs, runIdxs, r) {
+  const verts = [segs[runIdxs[0]].from];
+  for (const idx of runIdxs) verts.push(segs[idx].to);
+  const m = verts.length;
+
+  let d = `M ${verts[0][0]} ${verts[0][1]}`;
+  for (let i = 1; i < m - 1; i++) {
+    const prev = verts[i - 1], v = verts[i], next = verts[i + 1];
+    const inDir = unitVec(prev, v);
+    const outDir = unitVec(v, next);
+    const entry = [v[0] - r * inDir[0], v[1] - r * inDir[1]];
+    const exit = [v[0] + r * outDir[0], v[1] + r * outDir[1]];
+    const cross = inDir[0] * outDir[1] - inDir[1] * outDir[0];
+    const sweep = cross > 0 ? 1 : 0;
+    d += ` L ${entry[0]} ${entry[1]} A ${r} ${r} 0 0 ${sweep} ${exit[0]} ${exit[1]}`;
+  }
+  d += ` L ${verts[m - 1][0]} ${verts[m - 1][1]}`;
+  return d;
+}
+
+// Single-stub: stub rectangle + circular bulb at center.
+function bulbPaths(open, x0, y0, s, w, bulbFrac) {
+  const cx = x0 + s / 2, cy = y0 + s / 2;
+  const half = w / 2;
+  const rB = s * bulbFrac;
+  // Clamp bulb radius so bulb sticks out beyond stub width.
+  const rB_eff = Math.max(rB, half * 1.15);
+  const dAxis = Math.sqrt(rB_eff * rB_eff - half * half);
+  const dir = open.U ? 'U' : open.R ? 'R' : open.D ? 'D' : 'L';
+
+  let p1, p2, arcA, arcB, sweep;
+  if (dir === 'U') {
+    const yi = cy - dAxis;
+    p1 = [cx - half, y0]; arcA = [cx - half, yi]; arcB = [cx + half, yi]; p2 = [cx + half, y0]; sweep = 0;
+  } else if (dir === 'D') {
+    const yi = cy + dAxis;
+    p1 = [cx - half, y0 + s]; arcA = [cx - half, yi]; arcB = [cx + half, yi]; p2 = [cx + half, y0 + s]; sweep = 1;
+  } else if (dir === 'L') {
+    const xi = cx - dAxis;
+    p1 = [x0, cy - half]; arcA = [xi, cy - half]; arcB = [xi, cy + half]; p2 = [x0, cy + half]; sweep = 1;
+  } else {
+    const xi = cx + dAxis;
+    p1 = [x0 + s, cy - half]; arcA = [xi, cy - half]; arcB = [xi, cy + half]; p2 = [x0 + s, cy + half]; sweep = 0;
+  }
+
+  const fillPath = `M ${p1[0]} ${p1[1]} L ${arcA[0]} ${arcA[1]} A ${rB_eff} ${rB_eff} 0 1 ${sweep} ${arcB[0]} ${arcB[1]} L ${p2[0]} ${p2[1]} Z`;
+  // Wall = open path: tip is between p2 and p1, so wall goes p1 → arcA → arc → arcB → p2 (omits the tip segment).
+  const wallPath = `M ${p1[0]} ${p1[1]} L ${arcA[0]} ${arcA[1]} A ${rB_eff} ${rB_eff} 0 1 ${sweep} ${arcB[0]} ${arcB[1]} L ${p2[0]} ${p2[1]}`;
+  return { fillPath, wallPaths: [wallPath] };
 }
 
 customElements.define('pipes-diagram', PipesDiagram);

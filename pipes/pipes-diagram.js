@@ -175,19 +175,19 @@ class PipesDiagram extends HTMLElement {
       }
     });
 
-    const srcRGB = sources.map(s => parseCSSColor(s.color));
+    const srcOKLCh = sources.map(s => rgbToOklch(parseCSSColor(s.color)));
     const rgbMap = Array.from({ length: rows }, () => new Array(cols).fill(null));
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
-        let totalW = 0, r = 0, g = 0, b = 0;
+        const reachOklch = [];
+        const reachW = [];
         for (let i = 0; i < sources.length; i++) {
           const d = dists[i][y][x];
           if (d === Infinity) continue;
-          const w = d === 0 ? 1e6 : 1 / (d * d);
-          r += srcRGB[i][0] * w; g += srcRGB[i][1] * w; b += srcRGB[i][2] * w;
-          totalW += w;
+          reachOklch.push(srcOKLCh[i]);
+          reachW.push(d === 0 ? 1e6 : 1 / (d * d));
         }
-        if (totalW > 0) rgbMap[y][x] = [Math.round(r / totalW), Math.round(g / totalW), Math.round(b / totalW)];
+        if (reachOklch.length > 0) rgbMap[y][x] = blendOklchToRgb(reachOklch, reachW);
       }
     }
     return rgbMap;
@@ -200,7 +200,7 @@ class PipesDiagram extends HTMLElement {
 
     const C = cssNum('--pp-cell-size', 56);
     const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.22);
-    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.20);
+    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.23);
     const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.10);
     const WALL_W = cssNum('--pp-wall-width', 3);
     const COL = {
@@ -247,7 +247,7 @@ class PipesDiagram extends HTMLElement {
     const sourceColorMap = new Map(sources.map(s => [`${s.x},${s.y}`, s.color]));
     const rgbMap = PipesDiagram.computeConnected(masks, rows, cols, sources, wrap);
     const rgbToCSS = (rgb) => rgb ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})` : null;
-    const avgRGB = (a, b) => [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2), Math.round((a[2] + b[2]) / 2)];
+    const avgRGB = (a, b) => blendOklchToRgb([rgbToOklch(a), rgbToOklch(b)], [0.5, 0.5]);
 
     const W = cols * C, H = rows * C;
     const captionH = captionText ? 28 : 0;
@@ -330,7 +330,7 @@ class PipesDiagram extends HTMLElement {
             }
           }
           // White center dot as the source marker
-          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.07}" fill="#fff" pointer-events="none"/>`);
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.085}" fill="#fff" pointer-events="none"/>`);
         }
 
         if (markEnds) {
@@ -362,6 +362,55 @@ class PipesDiagram extends HTMLElement {
     const html = parts.join('').replace('__DEFS__', defs.join(''));
     this.shadowRoot.innerHTML = `<style>:host{display:inline-block;}</style>${html}`;
   }
+}
+
+// --- Color blending in OKLCh ----------------------------------------------
+// Linear blends in sRGB collapse chroma at the midpoint (red+blue → muddy gray-purple).
+// OKLCh keeps L (lightness) and C (chroma) linear and blends h (hue) circularly,
+// so saturated mid-points stay saturated.
+
+function srgbToLinear(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function linearToSrgb(c) {
+  c = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  return Math.max(0, Math.min(255, Math.round(c * 255)));
+}
+function rgbToOklch([r, g, b]) {
+  const lr = srgbToLinear(r), lg = srgbToLinear(g), lb = srgbToLinear(b);
+  const l_ = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
+  const m_ = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
+  const s_ = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
+  const l = Math.cbrt(l_), m = Math.cbrt(m_), s = Math.cbrt(s_);
+  const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+  const a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+  const bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+  return [L, Math.hypot(a, bb), Math.atan2(bb, a)];
+}
+function oklchToRgb([L, C, h]) {
+  const a = C * Math.cos(h), bb = C * Math.sin(h);
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * bb;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * bb;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * bb;
+  const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+  return [
+    linearToSrgb(+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    linearToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    linearToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
+  ];
+}
+// Weighted blend of OKLCh colors. Hue is blended via vector sum (weighted by chroma so
+// near-gray colors don't yank the hue). Returns RGB.
+function blendOklchToRgb(oklchs, weights) {
+  let sumL = 0, sumC = 0, sx = 0, cx = 0, totalW = 0;
+  for (let i = 0; i < oklchs.length; i++) {
+    const [L, C, h] = oklchs[i];
+    const w = weights[i];
+    sumL += L * w; sumC += C * w;
+    sx += Math.sin(h) * w * C; cx += Math.cos(h) * w * C;
+    totalW += w;
+  }
+  const L = sumL / totalW, C = sumC / totalW;
+  const h = (sx === 0 && cx === 0) ? 0 : Math.atan2(sx, cx);
+  return oklchToRgb([L, C, h]);
 }
 
 // Parse any CSS color string into [r, g, b] (0–255). Uses canvas to normalize.

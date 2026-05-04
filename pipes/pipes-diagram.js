@@ -313,8 +313,11 @@ class PipesDiagram extends HTMLElement {
         }
 
         const srcColor = sourceColorMap.get(`${x},${y}`);
-        if (srcColor) {
-          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.11}" fill="#fff" stroke="${srcColor}" stroke-width="2.5" pointer-events="none"/>`);
+        // Source cells get a well (bulb) at center regardless of stub count.
+        // (1-stub cells already have a bulb baked into their pipe path.)
+        if (srcColor && (masks[y][x] === 0 || (masks[y][x] & (masks[y][x] - 1)) !== 0)) {
+          const wellR = C * BULB_R_FRAC;
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${wellR}" fill="${cellCSS}" stroke="${COL.wall}" stroke-width="${WALL_W}" pointer-events="none"/>`);
         }
 
         if (markEnds) {

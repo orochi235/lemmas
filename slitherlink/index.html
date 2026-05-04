@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Slitherlink Solving Lemmas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; max-width: 980px; margin: 0 auto; padding: 32px 24px; background: #f4f5f7; color: #1a1a2e; line-height: 1.6; counter-reset: lemma-counter; }
+  h1 { font-size: 2em; border-bottom: 4px solid #1a1a6e; padding-bottom: 10px; margin-bottom: 6px; color: #1a1a6e; }
+  .subtitle { color: #555; font-size: .95em; margin-bottom: 32px; }
+
+  .rules { background: #1a1a6e; color: white; border-radius: 10px; padding: 18px 22px; margin-bottom: 36px; font-size: .93em; }
+  .rules a { color: inherit; }
+  .rules h2 { margin: 0 0 10px; font-size: 1.1em; }
+  .rules li { margin: 4px 0; }
+
+  .lemma { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin-bottom: 28px; counter-increment: lemma-counter; }
+  .lemma-text { background: white; border-radius: 10px; padding: 22px 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); border-left: 5px solid #1a1a6e; }
+  .lemma-text > :last-child { margin-bottom: 0; }
+  .lemma-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+  .lemma-num { font-size: .75em; font-weight: 700; background: #1a1a6e; color: white; padding: 2px 9px; border-radius: 4px; letter-spacing: .5px; white-space: nowrap; }
+  .lemma h2 { margin: 0; font-size: 1.15em; color: #1a1a6e; position: relative; top: 2px; }
+  .lemma p { margin: 0 0 14px; }
+  .corollary { font-size: .9em; color: #444; background: #f0f4ff; border-left: 3px solid #7090cc; padding: 8px 12px; border-radius: 0 4px 4px 0; margin-bottom: 14px; }
+
+  .diagrams { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; align-self: center; justify-content: center; margin: 0; }
+
+  details.axioms { margin-bottom: 28px; background: #eef0f4; border-radius: 10px; padding: 18px 22px; }
+  details.axioms > summary { font-size: 1.1em; font-weight: 700; color: #1a1a6e; cursor: pointer; padding: 8px 0; }
+  details.axioms > summary::marker { color: #1a1a6e; }
+  .axiom { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin-bottom: 16px; }
+  .axiom-text { background: white; border-radius: 10px; padding: 22px 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); border-left: 5px solid #999; }
+  .axiom-text > :last-child { margin-bottom: 0; }
+  .axiom-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+  .axiom-num { font-size: .75em; font-weight: 700; background: #888; color: white; padding: 2px 9px; border-radius: 4px; letter-spacing: .5px; white-space: nowrap; }
+  .axiom h2 { margin: 0; font-size: 1.15em; color: #666; }
+  .axiom p { margin: 0 0 14px; }
+
+  .heuristic { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin-bottom: 28px; }
+  .heuristic-text { background: white; border-radius: 10px; padding: 22px 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); border-left: 5px solid #f0b429; }
+  .heuristic-text > :last-child { margin-bottom: 0; }
+  .heuristic-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+  .heuristic-num { font-size: .75em; font-weight: 700; background: #f0b429; color: white; padding: 2px 9px; border-radius: 4px; letter-spacing: .5px; white-space: nowrap; }
+  .heuristic h2 { margin: 0; font-size: 1.15em; color: #b07d0a; position: relative; top: 2px; }
+  .heuristic p { margin: 0 0 14px; }
+  .section-header { font-size: 1.4em; color: #b07d0a; border-bottom: 3px solid #f0b429; padding-bottom: 8px; margin: 36px 0 20px; }
+
+  .summary-card { background: white; border-radius: 10px; padding: 22px 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 28px; }
+  .summary-card h2 { color: #1a1a6e; font-size: 1.2em; margin-top: 0; }
+  .summary-card table { width: 100%; border-collapse: collapse; font-size: .88em; display: table; }
+  .summary-card th { background: #1a1a6e; color: white; padding: 8px 12px; text-align: left; border: none; }
+  .summary-card td { padding: 7px 12px; border-bottom: 1px solid #eee; }
+  .summary-card tr:nth-child(even) td { background: #f0f4ff; }
+
+  .stacked { display: flex; flex-direction: column; gap: 6px; }
+
+  .diagrams figure { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; }
+  .diagrams figcaption { font-size: .78em; color: #666; font-style: italic; text-align: center; max-width: 180px; }
+
+  .glossary { background: white; border-radius: 10px; padding: 22px 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 28px; }
+  .glossary h2 { color: #1a1a6e; font-size: 1.2em; margin-top: 0; margin-bottom: 16px; }
+  .glossary-term { display: grid; grid-template-columns: 1fr auto; gap: 12px 24px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid #eee; align-items: center; }
+  .glossary-term:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+  .glossary-term dt { font-weight: 700; color: #1a1a6e; font-size: 1em; margin-bottom: 4px; }
+  .glossary-term dd { margin: 0; font-size: .9em; line-height: 1.5; color: #333; }
+
+  @media (max-width: 700px) {
+    body { padding: 16px 12px; }
+    .lemma, .axiom, .heuristic { grid-template-columns: 1fr; }
+    .diagrams { margin-top: 14px; }
+    .summary-card table { font-size: .82em; }
+    .summary-card th, .summary-card td { padding: 5px 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="rules disclaimer" style="background: #cc0000; font-weight: bold;">
+<h2>Disclaimer</h2>
+<p>This page is a prototype and may contain errors. The author assumes no responsibility for the (potentially dire) consequences of missolved puzzles. Use at your own risk.</p>
+</div>
+
+<h1>Slitherlink Solving Lemmas</h1>
+<p class="subtitle">A structured reference for logical deductions in Slitherlink (スリザーリンク) puzzles</p>
+
+<div class="rules">
+  <h2>Rules of Slitherlink</h2>
+  <ul>
+    <li>The grid is made of <strong>dots</strong> (vertices) connected by potential edges.</li>
+    <li>Draw a <strong>single continuous loop</strong> along the grid edges.</li>
+    <li>The loop <strong>cannot cross or branch</strong> — every vertex on the loop has exactly 2 edges.</li>
+    <li>Cells may contain a <strong>clue number</strong> (0–3) indicating how many of their 4 edges are part of the loop.</li>
+    <li>Cells without a number have <strong>no constraint</strong> on how many edges are used.</li>
+  </ul>
+  <p style="font-size:.9em;margin-top:8px;"><a href="#axiom-1">See axioms below</a> for basic operations.</p>
+</div>
+
+<!-- ═══ LEMMA 1 ═══ -->
+<div class="lemma" id="lemma-1">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 1</span><h2>Exposed corner of a three</h2></div>
+  <p>If a corner vertex of a <strong>3</strong>-cell has no edges other than the two
+     belonging to the cell (because the others are eliminated or don't exist),
+     both edges at that corner are <strong>forced</strong>. If they were both absent,
+     only 2 edges would remain — not enough to satisfy the clue.</p>
+  <div class="corollary">
+    ⟹ A 3 in a grid corner is the simplest case — the boundary itself creates the exposed corner.
+  </div>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="2x2" clues="2,2:3"
+        x-marks="0,1->R; 1,0->D"
+        continue="all"
+        caption="Corner exposed by eliminations"
+      ></sl-diagram>
+      <sl-diagram
+        size="2x2" clues="2,2:3"
+        x-marks="0,1->R; 1,0->D"
+        emphasis="1,1->R; 1,1->D"
+        continue="all"
+        caption="Both corner edges forced"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 1b ═══ -->
+<div class="lemma" id="lemma-1b">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 1b</span><h2>Exposed corner of a one</h2></div>
+  <p>If a corner vertex of a <strong>1</strong>-cell has no edges other than the two
+     belonging to the cell, both edges at that corner are <strong>eliminated</strong>.
+     Vertex parity requires both or neither — but if both were in the loop,
+     the cell would have 2 edges, violating the clue.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="2x2" clues="2,2:1"
+        x-marks="0,1->R; 1,0->D"
+        continue="all"
+        caption="Corner exposed by eliminations"
+      ></sl-diagram>
+      <sl-diagram
+        size="2x2" clues="2,2:1"
+        x-marks="0,1->R; 1,0->D; 1,1->R; 1,1->D"
+        continue="all"
+        caption="Both corner edges eliminated"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 2 ═══ -->
+<div class="lemma" id="lemma-2">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 2</span><h2>Row of threes</h2></div>
+  <p>In a row of adjacent <strong>3</strong> cells, every shared edge between them is in the loop,
+     and the two outer edges parallel to the shared edges (top and bottom of the first
+     and last cell) are also <strong>forced</strong>.</p>
+  <div class="corollary">
+    ⟹ This extends to any number of consecutive 3s in a line.
+  </div>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="3x1" clues="1,1:3 2,1:3 3,1:3"
+        continue="all"
+        caption="Three 3s in a row"
+      ></sl-diagram>
+      <sl-diagram
+        size="3x1" clues="1,1:3 2,1:3 3,1:3"
+        emphasis="0,0->D; 1,0->D; 2,0->D; 3,0->D"
+        continue="all"
+        caption="Shared + parallel outer edges forced"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 2b ═══ -->
+<div class="lemma" id="lemma-2b">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 2b</span><h2>Zigzag threes</h2></div>
+  <p>A fully-solved row of <strong>3</strong>s forms a zigzag: each cell's missing edge
+     alternates between top and bottom. The loop weaves through the shared edges
+     like a circuit-board trace, entering from one side and exiting the other in
+     a single continuous path.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="5x1" clues="1,1:3 2,1:3 3,1:3 4,1:3 5,1:3"
+        continue="all"
+        caption="Five 3s in a row"
+      ></sl-diagram>
+      <sl-diagram
+        size="5x1" clues="1,1:3 2,1:3 3,1:3 4,1:3 5,1:3"
+        lines="0,1->URDRURDRURD"
+        continue="all"
+        caption="Zigzag solution (may be upside-down)"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 3 ═══ -->
+<div class="lemma" id="lemma-3">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 3</span><h2>Diagonal threes</h2></div>
+  <p>Two <strong>3</strong> cells sharing a vertex (diagonally adjacent) force both edges of
+     the shared vertex that <em>don't</em> border either 3-cell, since the shared vertex
+     must have exactly 2 loop edges and both 3-cells demand edges there.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="2x2" clues="1,1:3 2,2:3"
+        continue="all"
+        caption="Diagonal 3s"
+      ></sl-diagram>
+      <sl-diagram
+        size="2x2" clues="1,1:3 2,2:3"
+        lines="0,0->R; 0,0->D; 1,2->R; 2,1->D"
+        continue="all"
+        caption="Outer edges at shared vertex forced"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 4 ═══ -->
+<div class="lemma" id="lemma-4">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 4</span><h2>One loop to rule them all</h2></div>
+  <p>An edge that would close the loop before all clues are satisfied must be eliminated.
+     The loop must visit enough vertices to satisfy every clue.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="3x2"
+        lines="0,0->RDRRDLLLU"
+        continue="all"
+        caption="Almost closed"
+      ></sl-diagram>
+      <sl-diagram
+        size="3x2"
+        lines="0,0->RDRRDLLLU"
+        x-marks="0,1->U"
+        continue="all"
+        caption="Can't close yet"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 4b ═══ -->
+<div class="lemma" id="lemma-4b">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 4b</span><h2>Three sides filled</h2></div>
+  <p>If a cell has three of its four edges in the loop, the fourth must be
+     <strong>eliminated</strong>. Filling it would close a small loop around just that cell,
+     violating the single-loop constraint — the rest of the grid would be
+     disconnected from the loop.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="1x1"
+        lines="0,0->RDLD"
+        continue="all"
+        caption="Three sides filled"
+      ></sl-diagram>
+      <sl-diagram
+        size="1x1"
+        lines="0,0->RDLD"
+        x-marks="0,0->D"
+        continue="all"
+        caption="Fourth must be open"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 5 ═══ -->
+<div class="lemma" id="lemma-5">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 5</span><h2>Cascading chevrons</h2></div>
+  <p>If two loop edges meet at a corner of a <strong>2</strong>-cell, the cell's remaining
+     two edges must meet at the <strong>opposite corner</strong> — forming a chevron.
+     When that opposite corner is shared with another 2-cell, the pattern cascades
+     diagonally.</p>
+  <div class="corollary">
+    ⟹ A diagonal chain of 2s with a chevron at one end forces chevrons all the way through.
+  </div>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="3x3" clues="2,2:2 3,3:2"
+        lines="1,0->D; 0,1->R"
+        continue="all"
+        caption="Two edges at corner of a 2"
+      ></sl-diagram>
+      <sl-diagram
+        size="3x3" clues="2,2:2 3,3:2"
+        lines="1,0->D; 0,1->R"
+        emphasis="1,2->R; 2,1->D; 2,3->R; 3,2->D"
+        continue="all"
+        caption="Chevrons cascade diagonally"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 6 ═══ -->
+<div class="lemma" id="lemma-6">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 6</span><h2>Trapped approach on a one</h2></div>
+  <p>If a loop edge approaches a corner of a <strong>1</strong>-cell and has no way to
+     leave that vertex without entering the cell, the line must use exactly one
+     of the two cell edges at that corner. This satisfies the clue, so the two
+     edges at the <strong>opposite corner</strong> are eliminated.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="2x2" clues="2,2:1"
+        lines="1,0->D"
+        x-marks="0,1->R"
+        continue="all"
+        caption="Line can't escape corner"
+      ></sl-diagram>
+      <sl-diagram
+        size="2x2" clues="2,2:1"
+        lines="1,0->D"
+        x-marks="0,1->R; 1,2->R; 2,1->D"
+        putative="1,1->R; 1,1->D"
+        continue="all"
+        caption="Opposite edges eliminated"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 7 ═══ -->
+<div class="lemma" id="lemma-7">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 7</span><h2>Approaching a two</h2></div>
+  <p>If a <strong>2</strong>-cell has one edge eliminated and a loop edge approaches a
+     vertex that borders two of the cell's three remaining edges, the third
+     remaining edge (not at that vertex) is <strong>forced</strong>. The approaching line
+     must use exactly one of the two edges at that vertex, accounting for one
+     of the cell's two required edges — so the distant edge must supply the other.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="2x2" clues="2,2:2"
+        lines="2,0->D"
+        x-marks="1,2->R"
+        continue="all"
+        caption="Line approaches; bottom eliminated"
+      ></sl-diagram>
+      <sl-diagram
+        size="2x2" clues="2,2:2"
+        lines="2,0->D"
+        x-marks="1,2->R"
+        emphasis="1,1->D"
+        putative="1,1->R; 2,1->D"
+        continue="all"
+        caption="Left edge forced"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 8 ═══ -->
+<div class="lemma" id="lemma-8">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 8</span><h2>Conductivity of a three</h2></div>
+  <p>If a loop edge approaches a vertex of a <strong>3</strong>-cell whose four edges are
+     all undetermined, the two edges at the <strong>opposite vertex</strong> are forced.
+     The approaching line uses exactly one of the two cell edges at its vertex
+     (it must enter but also exit), accounting for 1 of the 3 required edges —
+     the remaining 2 must be the opposite vertex's pair.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="3x2" clues="2,1:3"
+        lines="0,0->R"
+        continue="all"
+        caption="Line approaches corner of a 3"
+      ></sl-diagram>
+      <sl-diagram
+        size="3x2" clues="2,1:3"
+        lines="0,0->R"
+        emphasis="2,0->D; 1,1->R"
+        continue="all"
+        caption="Opposite corner edges forced"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ LEMMA 8b ═══ -->
+<div class="lemma" id="lemma-8b">
+  <div class="lemma-text">
+  <div class="lemma-header"><span class="lemma-num">LEMMA 8b</span><h2>Adjacent approaches on a three</h2></div>
+  <p>If loop edges approach two <strong>adjacent</strong> vertices of a <strong>3</strong>-cell whose
+     four edges are all undetermined, the cell edge <strong>between</strong> the two approached
+     vertices is eliminated, and the other three edges are forced. Each approach
+     uses exactly one of the two cell edges at its vertex; if the shared edge
+     were filled it would account for both, leaving only 2 of 3 needed. So the
+     shared edge is empty, each approach takes the cell's "outer" edge at its
+     vertex, and the far edge is forced to make 3.</p>
+  </div>
+  <div class="diagrams">
+    <sl-sequence>
+      <sl-diagram
+        size="3x2" clues="2,1:3"
+        lines="0,0->R; 3,0->L"
+        continue="all"
+        caption="Lines approach two adjacent corners of a 3"
+      ></sl-diagram>
+      <sl-diagram
+        size="3x2" clues="2,1:3"
+        lines="0,0->R; 3,0->L"
+        emphasis="1,0->D; 2,0->D; 1,1->R"
+        putative="1,0->R"
+        continue="all"
+        caption="Shared edge eliminated; other three forced"
+      ></sl-diagram>
+    </sl-sequence>
+  </div>
+</div>
+
+<!-- ═══ AXIOMS ═══ -->
+<details class="axioms" id="axiom-1" open>
+  <summary>Axioms — basic operations</summary>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header"><span class="axiom-num">AXIOM 1</span><h2>Zero elimination</h2></div>
+      <p>A cell with clue <strong>0</strong> has no loop edges — all four of its
+         edges are immediately eliminated.</p>
+    </div>
+    <div class="diagrams">
+      <sl-diagram
+        size="1x1" clues="1,1:0"
+        x-marks="0,0->R; 0,0->D; 1,0->D; 0,1->R"
+        continue="all"
+        caption="All edges eliminated"
+      ></sl-diagram>
+    </div>
+  </div>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header"><span class="axiom-num">AXIOM 2</span><h2>Clue satisfaction</h2></div>
+      <p>If a cell already has N edges in the loop matching its clue N,
+         all remaining edges of that cell are eliminated.</p>
+    </div>
+    <div class="diagrams">
+      <sl-sequence>
+        <sl-diagram
+          size="1x1" clues="1,1:1"
+          lines="0,0->R"
+          continue="all"
+          caption="1-cell with 1 edge"
+        ></sl-diagram>
+        <sl-diagram
+          size="1x1" clues="1,1:1"
+          lines="0,0->R"
+          x-marks="0,0->D; 1,0->D; 0,1->R"
+          continue="all"
+          caption="Rest eliminated"
+        ></sl-diagram>
+      </sl-sequence>
+    </div>
+  </div>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header"><span class="axiom-num">AXIOM 3</span><h2>Remaining forced</h2></div>
+      <p>If a cell with clue N has exactly N undetermined edges remaining
+         (and the rest are eliminated), all remaining edges must be in the loop.</p>
+    </div>
+    <div class="diagrams">
+      <sl-diagram
+        size="1x1" clues="1,1:2"
+        erased="0,0->R; 0,0->D"
+        emphasis="1,0->D; 0,1->R"
+        continue="all"
+        caption="2-cell with 2 left → both forced"
+      ></sl-diagram>
+    </div>
+  </div>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header"><span class="axiom-num">AXIOM 4</span><h2>Vertex parity</h2></div>
+      <p>Every vertex has 0 or 2 loop edges. If a vertex already has 2 loop edges,
+         all other edges at that vertex are eliminated. If it has 1 loop edge and
+         only 1 undetermined edge remains, that edge is forced.</p>
+    </div>
+    <div class="diagrams">
+      <sl-sequence>
+        <sl-diagram
+          size="2x1" clues="1,1:2"
+          lines="0,0->RR"
+          x-marks="0,0->D; 2,0->D"
+          continue="all"
+          caption="Vertex with 2 → others eliminated"
+        ></sl-diagram>
+        <sl-diagram
+          size="2x2"
+          lines="0,1->R"
+          x-marks="1,0->D; 1,2->R"
+          emphasis="1,1->D"
+          continue="all"
+          caption="1 loop edge + 1 remaining → forced"
+        ></sl-diagram>
+      </sl-sequence>
+    </div>
+  </div>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header"><span class="axiom-num">AXIOM 5</span><h2>No junctions</h2></div>
+      <p>If two loop edges pass straight through a vertex, the perpendicular
+         edges at that vertex must be eliminated — the loop cannot branch.</p>
+    </div>
+    <div class="diagrams">
+      <sl-sequence>
+        <sl-diagram
+          size="2x2"
+          lines="0,1->RR"
+          continue="all"
+          caption="Straight line through vertex"
+        ></sl-diagram>
+        <sl-diagram
+          size="2x2"
+          lines="0,1->RR"
+          x-marks="1,0->D; 1,1->D"
+          continue="all"
+          caption="Perpendiculars eliminated"
+        ></sl-diagram>
+      </sl-sequence>
+    </div>
+  </div>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header"><span class="axiom-num">AXIOM 7</span><h2>Elbowed out</h2></div>
+      <p>If two loop edges form an angle at a vertex, all other edges at that
+         vertex are eliminated. The vertex already has its two loop edges —
+         any additional edge would create a branch.</p>
+    </div>
+    <div class="diagrams">
+      <sl-sequence>
+        <sl-diagram
+          size="2x2"
+          lines="0,1->RD"
+          continue="all"
+          caption="Two edges form an elbow"
+        ></sl-diagram>
+        <sl-diagram
+          size="2x2"
+          lines="0,1->RD"
+          x-marks="1,0->D; 1,2->R"
+          continue="all"
+          caption="Other edges eliminated"
+        ></sl-diagram>
+      </sl-sequence>
+    </div>
+  </div>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header"><span class="axiom-num">AXIOM 6</span><h2>Dead end</h2></div>
+      <p>If a vertex has only one undetermined edge and no loop edges,
+         that last edge must be eliminated (a single edge cannot form a loop).</p>
+    </div>
+    <div class="diagrams">
+      <sl-diagram
+        size="2x2" clues="1,1:0"
+        erased="0,0->RDR; 0,1->R"
+        x-marks="1,0->R; 2,0->D"
+        continue="all"
+        caption="Corner vertex with 1 edge left → eliminated"
+      ></sl-diagram>
+    </div>
+  </div>
+
+</details>
+
+<!-- ═══ SUMMARY ═══ -->
+<div class="summary-card">
+  <h2>Quick Reference</h2>
+  <table>
+    <tr><th>Lemma</th><th>Pattern</th><th>Result</th></tr>
+    <tr><td>1 — Exposed corner of a three</td><td>3-cell with exposed corner</td><td>Both edges at that corner forced</td></tr>
+    <tr><td>2 — Adjacent threes</td><td>Two 3s sharing an edge</td><td>Shared + all outer edges forced</td></tr>
+    <tr><td>3 — Diagonal threes</td><td>Two 3s sharing a vertex</td><td>Non-bordering edges at shared vertex forced</td></tr>
+    <tr><td>4 — One loop to rule them all</td><td>Closing edge available</td><td>Eliminated if clues unsatisfied</td></tr>
+    <tr><td>4b — Three sides filled</td><td>Cell with 3 loop edges</td><td>Fourth edge eliminated</td></tr>
+    <tr><td>5 — Cascading chevrons</td><td>Two edges at corner of a 2</td><td>Opposite corner edges forced; cascades through diagonal 2s</td></tr>
+    <tr><td>6 — Trapped approach on a one</td><td>Line trapped at corner of a 1</td><td>Opposite corner edges eliminated</td></tr>
+    <tr><td>7 — Approaching a two</td><td>Line approaches 2-cell with one edge eliminated</td><td>Distant remaining edge forced</td></tr>
+    <tr><td>8 — Conductivity of a three</td><td>Line approaches virgin 3-cell vertex</td><td>Both opposite vertex edges forced</td></tr>
+    <tr><td>8b — Adjacent approaches on a three</td><td>Lines approach two adjacent vertices of a virgin 3-cell</td><td>Edge between them eliminated; other three forced</td></tr>
+  </table>
+</div>
+
+<div class="glossary">
+  <h2>Glossary</h2>
+
+  <dl class="glossary-term">
+    <div>
+      <dt>Clear</dt>
+      <dd>An edge whose status is undetermined — it may or may not be part of the loop.
+          Drawn as a faint gray line.</dd>
+    </div>
+    <sl-diagram
+      size="1x1"
+      continue="all"
+      caption="All edges clear"
+    ></sl-diagram>
+  </dl>
+
+  <dl class="glossary-term">
+    <div>
+      <dt>Eliminated</dt>
+      <dd>An edge confirmed to NOT be part of the loop. Shown with a red ✕ mark
+          or removed entirely from the grid.</dd>
+    </div>
+    <sl-diagram
+      size="2x1"
+      x-marks="0,0->R"
+      continue="all"
+      caption="Eliminated edge"
+    ></sl-diagram>
+  </dl>
+
+  <dl class="glossary-term">
+    <div>
+      <dt>Exposed</dt>
+      <dd>A vertex of a cell where all non-cell edges have been eliminated or don't exist,
+          leaving only the cell's own edges. An exposed corner of a 3-cell forces both edges.</dd>
+    </div>
+    <sl-diagram
+      size="2x2" clues="2,2:3"
+      x-marks="0,1->R; 1,0->D"
+      continue="all"
+      caption="Vertex (1,1) is exposed"
+    ></sl-diagram>
+  </dl>
+
+  <dl class="glossary-term">
+    <div>
+      <dt>Filled</dt>
+      <dd>An edge confirmed to be part of the loop. Drawn as a solid black line.</dd>
+    </div>
+    <sl-diagram
+      size="2x1"
+      lines="0,0->R"
+      continue="all"
+      caption="Filled edge"
+    ></sl-diagram>
+  </dl>
+
+  <dl class="glossary-term">
+    <div>
+      <dt>Forced</dt>
+      <dd>An edge that must be part of the loop, as determined by logical deduction.
+          Shown in goldenrod to highlight the deduction.</dd>
+    </div>
+    <sl-diagram
+      size="2x1" clues="1,1:2"
+      lines="0,0->R"
+      x-marks="0,0->D"
+      emphasis="1,0->D"
+      continue="all"
+      caption="Right edge forced"
+    ></sl-diagram>
+  </dl>
+
+  <dl class="glossary-term">
+    <div>
+      <dt>Tail</dt>
+      <dd>A string of connected loop edges that attaches to the rest of the loop at only one end.
+          The free end must eventually connect — it cannot dead-end.</dd>
+    </div>
+    <sl-diagram
+      size="5x2"
+      erased="0,0->DDRRR; 0,0->R; 1,1->RRRR; 1,1->D; 2,0->DD; 4,0->DD"
+      lines="3,0->RRDDLL; 3,0->DD"
+      emphasis="0,1->RURR"
+      x-marks="0,1->RURR"
+      continue="right bottom"
+      caption="Handle forms a tail"
+    ></sl-diagram>
+  </dl>
+</div>
+
+<script src="sl-diagram.js"></script>
+</body>
+</html>

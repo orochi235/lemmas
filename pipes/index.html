@@ -21,11 +21,48 @@
     .color-cell input[type=range] { flex: 1; min-width: 30px; height: 4px; }
     .alpha-track { background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 8px 8px; background-position: 0 0, 0 4px, 4px -4px, -4px 0; }
     #panel output { font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; color: #555; }
+    body.lemmas { counter-reset: lemma-counter; line-height: 1.6; }
+    details.axioms { margin: 2rem 0 1.5rem; background: #eef0f4; border-radius: 10px; padding: 18px 22px; }
+    details.axioms > summary { font-size: 1.1em; font-weight: 700; color: #1a1a6e; cursor: pointer; padding: 8px 0; }
+    details.axioms > summary::marker { color: #1a1a6e; }
+    .axiom { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin-bottom: 16px; align-items: start; }
+    .axiom-text { background: white; border-radius: 10px; padding: 22px 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); border-left: 5px solid #999; }
+    .axiom-text > :last-child { margin-bottom: 0; }
+    .axiom-header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    .axiom-num { font-size: .75em; font-weight: 700; background: #888; color: white; padding: 2px 9px; border-radius: 4px; letter-spacing: .5px; white-space: nowrap; }
+    .scope-badge { font-size: .65em; font-weight: 700; background: #fff; color: #1a6e5a; border: 1px solid #1a6e5a; padding: 2px 7px; border-radius: 4px; letter-spacing: .5px; white-space: nowrap; text-transform: uppercase; }
+    .axiom h2 { margin: 0; font-size: 1.15em; color: #666; }
+    .axiom p { margin: 0 0 14px; }
+    .diagrams { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: center; }
+    @media (max-width: 720px) { .axiom { grid-template-columns: 1fr; } }
   </style>
 </head>
-<body>
+<body class="lemmas">
   <h1>Pipes</h1>
-  <p>Lemma collection coming soon. The diagrams below exercise <code>&lt;pipes-diagram&gt;</code>.</p>
+  <p>A growing collection of solving lemmas. Topology may be <em>bounded</em> (default) or <em>wrapped</em> (toroidal); some lemmas only apply when the grid edge is a real boundary.</p>
+
+<details class="axioms" id="axiom-1" open>
+  <summary>Axioms — basic operations</summary>
+
+  <div class="axiom">
+    <div class="axiom-text">
+      <div class="axiom-header">
+        <span class="axiom-num">AXIOM 1</span>
+        <span class="scope-badge" title="Only applies on bounded grids; on wrapped grids there is no corner.">Bounded</span>
+        <h2>Corner elbow faces inward</h2>
+      </div>
+      <p>An elbow (L-shape) placed in a corner cell has only one legal
+         orientation: both of its stubs must point into the grid. The other
+         three rotations would push at least one stub into the outer wall.</p>
+    </div>
+    <div class="diagrams">
+      <pipes-diagram
+        cells="6 0 C / 0 0 0 / 3 0 9"
+        caption="All four corner elbows face inward">
+      </pipes-diagram>
+    </div>
+  </div>
+</details>
 
   <div id="panel">
     <label>cell-size <input type="range" min="24" max="96" step="1" value="56" data-var="--pp-cell-size" data-unit=""><output>56</output></label>

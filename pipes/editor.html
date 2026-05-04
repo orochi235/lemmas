@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Pipes Diagram Editor</title>
+<script src="pipes-diagram.js" defer></script>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; }
+  .code-block, textarea, input { user-select: text; }
+  body {
+    font-family: system-ui, 'Segoe UI', sans-serif;
+    background: #f4f5f7;
+    color: #1a1a2e;
+    height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr var(--code-panel-width, 420px);
+    grid-template-rows: auto 1fr;
+  }
+  .toolbar {
+    grid-column: 1;
+    grid-row: 1;
+    background: white;
+    padding: 10px 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    flex-wrap: wrap;
+    z-index: 1;
+  }
+  .toolbar label {
+    font-size: .85em;
+    font-weight: 600;
+    color: #1a1a6e;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .toolbar input[type="number"] {
+    width: 56px;
+    padding: 4px 6px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: .85em;
+  }
+  .toolbar input[type="text"] {
+    padding: 4px 6px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: .85em;
+    min-width: 180px;
+  }
+  .toolbar .separator {
+    width: 1px;
+    height: 24px;
+    background: #ddd;
+  }
+  .toolbar button.action {
+    padding: 6px 14px;
+    background: #1a1a6e;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    font-size: .82em;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .toolbar button.action:hover { background: #2a2a8e; }
+  .toolbar button.action:active { background: #0e0e4e; }
+  .toolbar button.secondary {
+    padding: 6px 12px;
+    background: white;
+    color: #1a1a6e;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    font-size: .82em;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .toolbar button.secondary:hover { background: #f0f0f4; }
+  .toolbar .spacer { flex: 1; }
+
+  .panels {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    overflow: hidden;
+  }
+  .palette {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 10px;
+    background: white;
+    border-right: 1px solid #e0e0e0;
+    box-shadow: 2px 0 8px rgba(0,0,0,.05);
+    overflow-y: auto;
+    min-width: 160px;
+  }
+  .palette span.palette-label {
+    font-size: .72em;
+    font-weight: 600;
+    color: #1a1a6e;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    padding: 6px 4px 4px;
+    border-bottom: 1px solid #eee;
+    margin-bottom: 2px;
+  }
+  .palette button {
+    padding: 4px 10px;
+    min-height: 30px;
+    border: 2px solid #ccc;
+    border-radius: 6px;
+    background: white;
+    font-size: .82em;
+    font-weight: 600;
+    cursor: pointer;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    text-align: left;
+  }
+  .palette button:hover { background: #f0f0f4; }
+  .palette button.active { border-color: #1a1a6e; background: #eef; }
+  .palette .swatch {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 1px solid rgba(0,0,0,.2);
+  }
+  .palette .swatch.none {
+    background: white;
+    border: 1px dashed #c00;
+    position: relative;
+  }
+  .palette .swatch.none::after {
+    content: '';
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 14px; height: 1px;
+    background: #c00;
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
+  .palette .row { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; }
+  .palette .row button { padding: 4px; min-height: 28px; min-width: 28px; justify-content: center; }
+
+  .grid-panel {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    padding: 24px;
+  }
+  #editor-diagram {
+    cursor: pointer;
+    touch-action: none;
+  }
+  #editor-diagram-wrap {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    padding: 8px;
+    display: inline-block;
+  }
+
+  .code-panel {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    background: white;
+    border-left: 1px solid #e0e0e0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 12px 18px 20px;
+    gap: 14px;
+  }
+  .code-panel h3 {
+    font-size: .9em;
+    color: #1a1a6e;
+    margin: 0;
+  }
+  .code-panel button {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 5px;
+    background: #1a1a6e;
+    color: white;
+    font-size: .82em;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .code-panel button.secondary {
+    background: white;
+    color: #1a1a6e;
+    border: 1px solid #ccc;
+  }
+  .code-block {
+    background: #f8f8fa;
+    border: 1px solid #e8e8ec;
+    border-radius: 8px;
+    padding: 12px;
+    font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
+    font-size: .78em;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: #333;
+  }
+  .preview-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+  }
+  .hint {
+    font-size: .75em;
+    color: #666;
+    line-height: 1.4;
+  }
+  .hint code {
+    background: #f0f0f4;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: .9em;
+  }
+
+  /* Default palette CSS variables (fallback if user changes none). */
+  :root {
+    --pp-palette-0: #7fdcd0;
+    --pp-palette-1: #f4a3a3;
+    --pp-palette-2: #a3b3f4;
+    --pp-palette-3: #b8e4a3;
+    --pp-palette-4: #efc88a;
+    --pp-palette-5: #d8a3f4;
+    --pp-palette-6: #f4d28a;
+    --pp-palette-7: #e8a3c8;
+    --pp-palette-8: #e8d28a;
+    --pp-palette-9: #a3dde8;
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <label>W <input type="number" id="grid-w" value="5" min="1" max="20"></label>
+  <label>H <input type="number" id="grid-h" value="5" min="1" max="20"></label>
+  <div class="separator"></div>
+  <label><input type="checkbox" id="opt-mark-ends"> mark-ends</label>
+  <label><input type="checkbox" id="opt-wrap"> wrap</label>
+  <label><input type="checkbox" id="opt-interactive"> interactive</label>
+  <div class="separator"></div>
+  <label>Caption <input type="text" id="opt-caption" placeholder="optional"></label>
+  <div class="separator"></div>
+  <label>Zoom <input type="range" id="zoom" min="24" max="96" value="48" step="4"><span id="zoom-val" style="font-size:.78em;color:#555;min-width:32px;">48</span></label>
+  <div class="spacer"></div>
+  <button class="secondary" id="reset-btn">Clear</button>
+</div>
+
+<div class="panels">
+  <div class="palette" id="palette">
+    <span class="palette-label">Mode</span>
+    <button class="active" data-mode="shape" title="Click cells to cycle pipe shape (right-click or shift-click reverses)">Shape</button>
+    <button data-mode="source" title="Click cells to set/clear the chosen source color">Source</button>
+    <button data-mode="locked" title="Click cells to toggle locked">Locked</button>
+
+    <span class="palette-label">Source color</span>
+    <button class="active" data-color="none"><span class="swatch none"></span>None / clear</button>
+    <div class="row" id="color-row"></div>
+    <span class="hint" style="padding: 4px;">
+      In Shape mode:<br>
+      <strong>wheel</strong> = cycle # openings<br>
+      <strong>click</strong> = rotate cw<br>
+      <strong>shift-click / right-click</strong> = rotate ccw<br>
+      <strong>double-click</strong> = clear
+    </span>
+  </div>
+  <div class="grid-panel">
+    <div id="editor-diagram-wrap"><pipes-diagram id="editor-diagram"></pipes-diagram></div>
+  </div>
+</div>
+
+<div class="code-panel">
+  <div style="display:flex;align-items:center;justify-content:space-between;">
+    <h3>Generated HTML</h3>
+    <div style="display:flex;gap:6px;">
+      <button class="secondary" id="share-btn" title="Copy URL with state in hash">Share URL</button>
+      <button id="copy-btn">Copy</button>
+    </div>
+  </div>
+  <pre class="code-block" id="code-output"></pre>
+  <h3>Preview</h3>
+  <div class="preview-section" id="preview-container"></div>
+</div>
+
+<script>
+// ----- State ---------------------------------------------------------------
+const MAX_DIM = 20;
+let gridW = 5, gridH = 5;
+let masks = [];        // masks[y][x] = 4-bit URDL (U=1 R=2 D=4 L=8)
+let sources = new Map(); // "x,y" -> "p0".."p9"
+let locked = new Set();  // "x,y"
+let opts = { markEnds: false, wrap: false, interactive: false, caption: '' };
+
+let CELL = 48;
+let mode = 'shape';        // 'shape' | 'source' | 'locked'
+let activeColor = 'none';  // 'none' | 'p0'..'p9'
+
+// Wheel cycles shape *type*: empty, stub, straight, elbow, T, cross.
+// Click rotates 90deg (cw; shift/right = ccw). Rotation index is preserved
+// across type changes when applicable.
+const SHAPE_TYPES = [0, 1, 5, 3, 7, 15]; // canonical mask per type
+function rot(m, k) {
+  k = ((k % 4) + 4) % 4;
+  for (let i = 0; i < k; i++) m = ((m << 1) | (m >> 3)) & 0xF;
+  return m;
+}
+function decompose(m) {
+  for (let idx = 0; idx < SHAPE_TYPES.length; idx++) {
+    const c = SHAPE_TYPES[idx];
+    for (let k = 0; k < 4; k++) if (rot(c, k) === m) return { idx, k };
+  }
+  return { idx: 0, k: 0 };
+}
+function cycleType(m, dir) {
+  const { idx, k } = decompose(m);
+  const ni = (idx + dir + SHAPE_TYPES.length) % SHAPE_TYPES.length;
+  return rot(SHAPE_TYPES[ni], k);
+}
+
+function makeBlank(w, h) {
+  const m = [];
+  for (let y = 0; y < h; y++) {
+    const row = [];
+    for (let x = 0; x < w; x++) row.push(0);
+    m.push(row);
+  }
+  return m;
+}
+masks = makeBlank(gridW, gridH);
+
+function clampGrid() {
+  // Drop sources/locked outside the grid; trim/extend masks.
+  const newMasks = makeBlank(gridW, gridH);
+  for (let y = 0; y < gridH; y++) {
+    for (let x = 0; x < gridW; x++) {
+      if (masks[y] && masks[y][x] !== undefined) newMasks[y][x] = masks[y][x];
+    }
+  }
+  masks = newMasks;
+  for (const k of [...sources.keys()]) {
+    const [x, y] = k.split(',').map(Number);
+    if (x >= gridW || y >= gridH) sources.delete(k);
+  }
+  for (const k of [...locked]) {
+    const [x, y] = k.split(',').map(Number);
+    if (x >= gridW || y >= gridH) locked.delete(k);
+  }
+}
+
+// ----- Palette swatches ----------------------------------------------------
+const colorRow = document.getElementById('color-row');
+for (let i = 0; i < 10; i++) {
+  const btn = document.createElement('button');
+  btn.dataset.color = `p${i}`;
+  btn.title = `p${i}`;
+  const sw = document.createElement('span');
+  sw.className = 'swatch';
+  sw.style.background = `var(--pp-palette-${i})`;
+  btn.appendChild(sw);
+  const lbl = document.createElement('span');
+  lbl.textContent = i;
+  lbl.style.fontSize = '.7em';
+  btn.appendChild(lbl);
+  colorRow.appendChild(btn);
+}
+
+document.getElementById('palette').addEventListener('click', (e) => {
+  const modeBtn = e.target.closest('[data-mode]');
+  if (modeBtn) {
+    mode = modeBtn.dataset.mode;
+    document.querySelectorAll('#palette [data-mode]').forEach(b => b.classList.toggle('active', b === modeBtn));
+    return;
+  }
+  const colorBtn = e.target.closest('[data-color]');
+  if (colorBtn) {
+    activeColor = colorBtn.dataset.color;
+    document.querySelectorAll('#palette [data-color]').forEach(b => b.classList.toggle('active', b === colorBtn));
+    // Selecting a color implicitly switches to source mode (unless picking 'none').
+    if (activeColor !== 'none') {
+      mode = 'source';
+      document.querySelectorAll('#palette [data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === 'source'));
+    }
+  }
+});
+
+// ----- Build editor (uses real <pipes-diagram>) ---------------------------
+const diagram = document.getElementById('editor-diagram');
+
+function masksToHex() {
+  return masks.map(row => row.map(m => m.toString(16).toUpperCase()).join('')).join(' / ');
+}
+
+function buildDiagram() {
+  diagram.style.setProperty('--pp-cell-size', CELL);
+  diagram.setAttribute('size', `${gridW}x${gridH}`);
+  diagram.setAttribute('cells', masksToHex());
+  const srcEntries = [...sources.entries()].sort();
+  if (srcEntries.length === 0) {
+    diagram.removeAttribute('source');
+    diagram.removeAttribute('sources');
+  } else if (srcEntries.length === 1) {
+    diagram.removeAttribute('sources');
+    const [k, c] = srcEntries[0];
+    diagram.setAttribute('source', `${k}:${c}`);
+  } else {
+    diagram.removeAttribute('source');
+    diagram.setAttribute('sources', srcEntries.map(([k, c]) => `${k}:${c}`).join('; '));
+  }
+  if (locked.size > 0) diagram.setAttribute('locked', [...locked].sort().join('; '));
+  else diagram.removeAttribute('locked');
+  if (opts.markEnds) diagram.setAttribute('mark-ends', ''); else diagram.removeAttribute('mark-ends');
+  if (opts.wrap) diagram.setAttribute('wrap', ''); else diagram.removeAttribute('wrap');
+  // Caption is intentionally not rendered in editor view.
+  diagram.removeAttribute('caption');
+}
+
+function findCellFromEvent(e) {
+  const path = e.composedPath();
+  for (const el of path) {
+    if (el && el.dataset && el.dataset.cell) {
+      const [x, y] = el.dataset.cell.split(',').map(Number);
+      return { x, y, key: `${x},${y}` };
+    }
+  }
+  return null;
+}
+
+// ----- Interaction ---------------------------------------------------------
+diagram.addEventListener('click', (e) => {
+  const c = findCellFromEvent(e);
+  if (!c) return;
+  if (mode === 'shape') {
+    masks[c.y][c.x] = rot(masks[c.y][c.x], e.shiftKey ? 3 : 1);
+  } else if (mode === 'source') {
+    if (activeColor === 'none') sources.delete(c.key);
+    else sources.set(c.key, activeColor);
+  } else if (mode === 'locked') {
+    if (locked.has(c.key)) locked.delete(c.key); else locked.add(c.key);
+  }
+  buildDiagram();
+  updateOutput();
+});
+
+diagram.addEventListener('contextmenu', (e) => {
+  const c = findCellFromEvent(e);
+  if (!c) return;
+  e.preventDefault();
+  if (mode === 'shape') {
+    masks[c.y][c.x] = rot(masks[c.y][c.x], 3);
+  } else if (mode === 'source') {
+    sources.delete(c.key);
+  } else if (mode === 'locked') {
+    locked.delete(c.key);
+  }
+  buildDiagram();
+  updateOutput();
+});
+
+diagram.addEventListener('dblclick', (e) => {
+  const c = findCellFromEvent(e);
+  if (!c) return;
+  if (mode === 'shape') {
+    masks[c.y][c.x] = 0;
+    buildDiagram();
+    updateOutput();
+  }
+});
+
+diagram.addEventListener('wheel', (e) => {
+  const c = findCellFromEvent(e);
+  if (!c) return;
+  e.preventDefault();
+  const dir = e.deltaY > 0 ? -1 : 1;
+  masks[c.y][c.x] = cycleType(masks[c.y][c.x], dir);
+  buildDiagram();
+  updateOutput();
+}, { passive: false });
+
+// ----- Output --------------------------------------------------------------
+function generateCode() {
+  const attrs = [];
+  attrs.push(`size="${gridW}x${gridH}"`);
+  // Always emit cells (even if empty) to fix shape; using hex form.
+  attrs.push(`cells="${masksToHex()}"`);
+  const srcEntries = [...sources.entries()].sort();
+  if (srcEntries.length === 1) {
+    const [k, c] = srcEntries[0];
+    attrs.push(`source="${k}:${c}"`);
+  } else if (srcEntries.length > 1) {
+    const tok = srcEntries.map(([k, c]) => `${k}:${c}`).join('; ');
+    attrs.push(`sources="${tok}"`);
+  }
+  if (locked.size > 0) {
+    const tok = [...locked].sort().join('; ');
+    attrs.push(`locked="${tok}"`);
+  }
+  if (opts.markEnds) attrs.push('mark-ends');
+  if (opts.wrap) attrs.push('wrap');
+  if (opts.interactive) attrs.push('interactive');
+  if (opts.caption) attrs.push(`caption="${escapeAttr(opts.caption)}"`);
+  return `<pipes-diagram\n  ${attrs.join('\n  ')}\n></pipes-diagram>`;
+}
+
+function escapeAttr(s) {
+  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function updateOutput() {
+  const code = generateCode();
+  document.getElementById('code-output').textContent = code;
+
+  const container = document.getElementById('preview-container');
+  container.innerHTML = code;
+
+  // Also push state to URL hash (deferred so we don't thrash during fast input).
+  scheduleHashUpdate();
+
+  // Resize code-panel column to fit preview if very large.
+  requestAnimationFrame(() => {
+    const diagram = container.querySelector('pipes-diagram');
+    if (diagram && diagram.shadowRoot) {
+      const psvg = diagram.shadowRoot.querySelector('svg');
+      if (psvg) {
+        const need = parseFloat(psvg.getAttribute('width')) || 0;
+        const w = Math.max(420, Math.min(820, need + 60));
+        document.body.style.setProperty('--code-panel-width', w + 'px');
+      }
+    }
+  });
+}
+
+// ----- URL hash serialization ---------------------------------------------
+let hashTimer = null;
+function scheduleHashUpdate() {
+  if (hashTimer) clearTimeout(hashTimer);
+  hashTimer = setTimeout(writeHash, 200);
+}
+
+function writeHash() {
+  const state = {
+    w: gridW, h: gridH,
+    cells: masksToHex(),
+    sources: [...sources.entries()].map(([k, c]) => `${k}:${c}`).join(';'),
+    locked: [...locked].join(';'),
+    flags: (opts.markEnds ? 'm' : '') + (opts.wrap ? 'w' : '') + (opts.interactive ? 'i' : ''),
+    caption: opts.caption,
+  };
+  const json = JSON.stringify(state);
+  const b64 = btoa(unescape(encodeURIComponent(json)));
+  history.replaceState(null, '', '#' + b64);
+}
+
+function readHash() {
+  const h = location.hash.replace(/^#/, '');
+  if (!h) return false;
+  try {
+    const json = decodeURIComponent(escape(atob(h)));
+    const s = JSON.parse(json);
+    gridW = Math.max(1, Math.min(MAX_DIM, +s.w || 5));
+    gridH = Math.max(1, Math.min(MAX_DIM, +s.h || 5));
+    document.getElementById('grid-w').value = gridW;
+    document.getElementById('grid-h').value = gridH;
+    masks = makeBlank(gridW, gridH);
+    if (s.cells) {
+      const rows = s.cells.split('/').map(r => r.replace(/\s+/g, ''));
+      for (let y = 0; y < Math.min(rows.length, gridH); y++) {
+        for (let x = 0; x < Math.min(rows[y].length, gridW); x++) {
+          const v = parseInt(rows[y][x], 16);
+          masks[y][x] = isNaN(v) ? 0 : v;
+        }
+      }
+    }
+    sources = new Map();
+    if (s.sources) {
+      for (const tok of s.sources.split(';').filter(Boolean)) {
+        const i = tok.indexOf(':');
+        if (i === -1) continue;
+        sources.set(tok.slice(0, i), tok.slice(i + 1));
+      }
+    }
+    locked = new Set();
+    if (s.locked) {
+      for (const tok of s.locked.split(';').filter(Boolean)) locked.add(tok);
+    }
+    opts.markEnds = (s.flags || '').includes('m');
+    opts.wrap = (s.flags || '').includes('w');
+    opts.interactive = (s.flags || '').includes('i');
+    opts.caption = s.caption || '';
+    document.getElementById('opt-mark-ends').checked = opts.markEnds;
+    document.getElementById('opt-wrap').checked = opts.wrap;
+    document.getElementById('opt-interactive').checked = opts.interactive;
+    document.getElementById('opt-caption').value = opts.caption;
+    return true;
+  } catch (e) {
+    console.warn('Failed to read hash state:', e);
+    return false;
+  }
+}
+
+// ----- Toolbar wiring ------------------------------------------------------
+document.getElementById('grid-w').addEventListener('change', (e) => {
+  const v = Math.max(1, Math.min(MAX_DIM, parseInt(e.target.value, 10) || 1));
+  e.target.value = v;
+  gridW = v;
+  clampGrid();
+  buildDiagram();
+  updateOutput();
+});
+document.getElementById('grid-h').addEventListener('change', (e) => {
+  const v = Math.max(1, Math.min(MAX_DIM, parseInt(e.target.value, 10) || 1));
+  e.target.value = v;
+  gridH = v;
+  clampGrid();
+  buildDiagram();
+  updateOutput();
+});
+document.getElementById('opt-mark-ends').addEventListener('change', (e) => { opts.markEnds = e.target.checked; updateOutput(); });
+document.getElementById('opt-wrap').addEventListener('change', (e) => { opts.wrap = e.target.checked; updateOutput(); });
+document.getElementById('opt-interactive').addEventListener('change', (e) => { opts.interactive = e.target.checked; updateOutput(); });
+document.getElementById('opt-caption').addEventListener('input', (e) => { opts.caption = e.target.value; updateOutput(); });
+
+document.getElementById('zoom').addEventListener('input', (e) => {
+  CELL = parseInt(e.target.value, 10);
+  document.getElementById('zoom-val').textContent = CELL;
+  buildDiagram();
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  if (!confirm('Clear the grid?')) return;
+  masks = makeBlank(gridW, gridH);
+  sources.clear();
+  locked.clear();
+  buildDiagram();
+  updateOutput();
+});
+
+document.getElementById('copy-btn').addEventListener('click', () => {
+  const code = document.getElementById('code-output').textContent;
+  navigator.clipboard.writeText(code).then(() => {
+    const btn = document.getElementById('copy-btn');
+    const orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = orig, 1200);
+  }).catch(() => prompt('Copy:', code));
+});
+
+document.getElementById('share-btn').addEventListener('click', () => {
+  writeHash();
+  const url = location.href;
+  navigator.clipboard.writeText(url).then(() => {
+    const btn = document.getElementById('share-btn');
+    const orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = orig, 1200);
+  }).catch(() => prompt('URL:', url));
+});
+
+// ----- Init ----------------------------------------------------------------
+readHash();
+buildDiagram();
+updateOutput();
+
+// Tab to cycle modes; 1/2/3 to pick mode; 0..9 to pick color.
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const order = ['shape', 'source', 'locked'];
+    const i = order.indexOf(mode);
+    mode = order[(i + (e.shiftKey ? order.length - 1 : 1)) % order.length];
+    document.querySelectorAll('#palette [data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    return;
+  }
+  if (e.key === 's') { setMode('shape'); }
+  else if (e.key === 'r') { setMode('source'); }
+  else if (e.key === 'l') { setMode('locked'); }
+  else if (/^[0-9]$/.test(e.key)) {
+    activeColor = `p${e.key}`;
+    document.querySelectorAll('#palette [data-color]').forEach(b => b.classList.toggle('active', b.dataset.color === activeColor));
+    setMode('source');
+  }
+});
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#palette [data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+}
+</script>
+</body>
+</html>

@@ -206,7 +206,7 @@ class PipesDiagram extends HTMLElement {
     const COL = {
       bg: cssVar('--pp-bg', '#fff'),
       grid: cssVar('--pp-grid', '#e0e0e0'),
-      locked: cssVar('--pp-locked', '#eee'),
+      locked: cssVar('--pp-locked', '#999'),
       empty: cssVar('--pp-empty', '#fff'),
       filled: cssVar('--pp-filled', '#7fdcd0'),
       wall: cssVar('--pp-wall', '#000'),
@@ -258,12 +258,14 @@ class PipesDiagram extends HTMLElement {
     const uid = (this._uid ||= Math.random().toString(36).slice(2, 8));
     parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}" viewBox="0 0 ${W} ${totalH}">`);
     parts.push('<defs>__DEFS__</defs>');
+    const hatchId = `pp-hatch-${uid}`;
+    defs.push(`<pattern id="${hatchId}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" fill="${COL.bg}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${COL.locked}" stroke-width="2"/></pattern>`);
 
     // Cell backgrounds + grid
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const isLocked = lockedSet.has(`${x},${y}`);
-        const fill = isLocked ? COL.locked : COL.bg;
+        const fill = isLocked ? `url(#${hatchId})` : COL.bg;
         const cursor = (this.hasAttribute('interactive') && !isLocked) ? ' style="cursor:pointer"' : '';
         parts.push(`<rect data-cell="${x},${y}" x="${x * C}" y="${y * C}" width="${C}" height="${C}" fill="${fill}" stroke="${COL.grid}" stroke-width="1"${cursor}/>`);
       }
@@ -313,11 +315,22 @@ class PipesDiagram extends HTMLElement {
         }
 
         const srcColor = sourceColorMap.get(`${x},${y}`);
-        // Source cells get a well (bulb) at center regardless of stub count.
-        // (1-stub cells already have a bulb baked into their pipe path.)
-        if (srcColor && (masks[y][x] === 0 || (masks[y][x] & (masks[y][x] - 1)) !== 0)) {
-          const wellR = C * BULB_R_FRAC;
-          parts.push(`<circle cx="${cx}" cy="${cy}" r="${wellR}" fill="${cellCSS}" stroke="${COL.wall}" stroke-width="${WALL_W}" pointer-events="none"/>`);
+        if (srcColor) {
+          const m = masks[y][x];
+          const stubCount = (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
+          // 1-stub source cells already have a bulb in their pipe path; skip extra well.
+          if (stubCount !== 1) {
+            const rB = C * BULB_R_FRAC;
+            const w = C * PIPE_W_FRAC;
+            // Well fill (covers pipe walls that fall inside the well)
+            parts.push(`<circle cx="${cx}" cy="${cy}" r="${rB}" fill="${cellCSS}" pointer-events="none"/>`);
+            // Well wall arcs, skipping stub openings
+            for (const arc of buildWellWallArcs(cx, cy, rB, w, m)) {
+              parts.push(`<path d="${arc}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linecap="round" pointer-events="none"/>`);
+            }
+          }
+          // White center dot as the source marker
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.07}" fill="#fff" pointer-events="none"/>`);
         }
 
         if (markEnds) {
@@ -505,6 +518,34 @@ function buildOpenRunPath(segs, runIdxs, rIn, w) {
   }
   d += ` L ${verts[m - 1][0]} ${verts[m - 1][1]}`;
   return d;
+}
+
+// Build wall arcs around a source-cell well of radius rB, skipping where each stub
+// of width w enters the well. Returns array of SVG path-d strings (one per arc gap).
+function buildWellWallArcs(cx, cy, rB, w, stubMask) {
+  const alpha = Math.asin(Math.min(1, (w / 2) / rB));
+  const stubAngles = [];
+  if (stubMask & 1) stubAngles.push(-Math.PI / 2);  // U
+  if (stubMask & 2) stubAngles.push(0);             // R
+  if (stubMask & 4) stubAngles.push(Math.PI / 2);   // D
+  if (stubMask & 8) stubAngles.push(Math.PI);       // L
+  if (stubAngles.length === 0) {
+    return [`M ${cx + rB} ${cy} A ${rB} ${rB} 0 1 1 ${cx - rB} ${cy} A ${rB} ${rB} 0 1 1 ${cx + rB} ${cy}`];
+  }
+  stubAngles.sort((a, b) => a - b);
+  const arcs = [];
+  for (let i = 0; i < stubAngles.length; i++) {
+    let startA = stubAngles[i] + alpha;
+    let endA = stubAngles[(i + 1) % stubAngles.length] - alpha;
+    if (endA <= startA) endA += 2 * Math.PI;
+    const sx = cx + rB * Math.cos(startA);
+    const sy = cy + rB * Math.sin(startA);
+    const ex = cx + rB * Math.cos(endA);
+    const ey = cy + rB * Math.sin(endA);
+    const largeArc = (endA - startA) > Math.PI ? 1 : 0;
+    arcs.push(`M ${sx} ${sy} A ${rB} ${rB} 0 ${largeArc} 1 ${ex} ${ey}`);
+  }
+  return arcs;
 }
 
 // Single-stub: stub rectangle + circular bulb at center.

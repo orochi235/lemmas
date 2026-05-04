@@ -14,6 +14,12 @@
     #panel label { display: flex; align-items: center; gap: 0.5rem; }
     #panel input[type=range] { flex: 1; }
     #panel input[type=color] { width: 2rem; height: 1.5rem; padding: 0; border: 1px solid #bbb; background: none; }
+    #panel input[type=range].lc-grad { -webkit-appearance: none; appearance: none; height: 14px; border-radius: 3px; border: 1px solid #888; }
+    #panel input[type=range].lc-grad::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 18px; border-radius: 2px; background: rgba(255,255,255,0.5); border: 1px solid rgba(0,0,0,0.5); backdrop-filter: blur(3px); cursor: ew-resize; }
+    #panel input[type=range].lc-grad::-moz-range-thumb { width: 12px; height: 18px; border-radius: 2px; background: rgba(255,255,255,0.5); border: 1px solid rgba(0,0,0,0.5); cursor: ew-resize; }
+    .color-cell { display: inline-flex; align-items: center; gap: 4px; flex: 1; }
+    .color-cell input[type=range] { flex: 1; min-width: 30px; height: 4px; }
+    .alpha-track { background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 8px 8px; background-position: 0 0, 0 4px, 4px -4px, -4px 0; }
     #panel output { font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; color: #555; }
   </style>
 </head>
@@ -25,20 +31,22 @@
     <label>cell-size <input type="range" min="24" max="96" step="1" value="56" data-var="--pp-cell-size" data-unit=""><output>56</output></label>
     <label>pipe-width <input type="range" min="0.05" max="0.45" step="0.01" value="0.22" data-var="--pp-pipe-width"><output>0.22</output></label>
     <label>bulb-radius <input type="range" min="0.10" max="0.45" step="0.01" value="0.30" data-var="--pp-bulb-radius"><output>0.30</output></label>
-    <label>elbow-radius <input type="range" min="0.00" max="0.45" step="0.01" value="0.22" data-var="--pp-elbow-radius"><output>0.22</output></label>
+    <label>elbow-radius <input type="range" min="0.00" max="0.45" step="0.01" value="0.08" data-var="--pp-elbow-radius"><output>0.08</output></label>
     <label>wall-width <input type="range" min="1" max="8" step="0.5" value="3" data-var="--pp-wall-width"><output>3</output></label>
-    <label>x-size <input type="range" min="0.02" max="0.20" step="0.01" value="0.08" data-var="--pp-x-size"><output>0.08</output></label>
-    <label>oklch L <input type="range" min="0.2" max="0.95" step="0.01" value="0.72" data-var="--pp-oklch-l"><output>0.72</output></label>
-    <label>oklch C <input type="range" min="0" max="0.4" step="0.005" value="0.16" data-var="--pp-oklch-c"><output>0.16</output></label>
+    <label>hatch-width <input type="range" min="1" max="16" step="0.5" value="4" data-var="--pp-hatch-width"><output>4</output></label>
+    <label>x-size <input type="range" min="0.02" max="0.20" step="0.01" value="0.10" data-var="--pp-x-size"><output>0.10</output></label>
+    <label>oklch L <input type="range" class="lc-grad" id="lc-l" min="0.2" max="0.95" step="0.01" value="0.91" data-var="--pp-oklch-l"><output>0.91</output></label>
+    <label>oklch C <input type="range" class="lc-grad" id="lc-c" min="0" max="0.4" step="0.005" value="0.085" data-var="--pp-oklch-c"><output>0.085</output></label>
     <label>blend-width <input type="range" min="0" max="1" step="0.01" value="1" data-var="--pp-blend-width"><output>1.00</output></label>
-    <label>bg <input type="color" value="#ffffff" data-var="--pp-bg"></label>
-    <label>grid <input type="color" value="#e0e0e0" data-var="--pp-grid"></label>
-    <label>locked <input type="color" value="#999999" data-var="--pp-locked"></label>
-    <label>empty <input type="color" value="#ffffff" data-var="--pp-empty"></label>
-    <label>wall <input type="color" value="#000000" data-var="--pp-wall"></label>
-    <label>source <input type="color" value="#1a8a7c" data-var="--pp-source"></label>
-    <label>mark <input type="color" value="#cc0000" data-var="--pp-mark"></label>
-    <label>caption <input type="color" value="#666666" data-var="--pp-caption"></label>
+    <label>bg <span class="color-cell"><input type="color" value="#ffffff" data-var="--pp-bg"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>grid <span class="color-cell"><input type="color" value="#e0e0e0" data-var="--pp-grid"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>locked <span class="color-cell"><input type="color" value="#999999" data-var="--pp-locked"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>empty <span class="color-cell"><input type="color" value="#ffffff" data-var="--pp-empty"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>wall <span class="color-cell"><input type="color" value="#000000" data-var="--pp-wall"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>locked-wall <span class="color-cell"><input type="color" value="#000000" data-var="--pp-locked-wall"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>source <span class="color-cell"><input type="color" value="#1a8a7c" data-var="--pp-source"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>mark <span class="color-cell"><input type="color" value="#cc0000" data-var="--pp-mark"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
+    <label>caption <span class="color-cell"><input type="color" value="#666666" data-var="--pp-caption"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
     <label style="grid-column:1/-1;">palette-count <input type="range" id="palette-count" min="1" max="16" step="1" value="10" list="palette-count-ticks" style="flex:1;"><output id="palette-count-out">10</output>
       <datalist id="palette-count-ticks">
         <option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="15"></option><option value="16"></option>
@@ -57,8 +65,8 @@
     const markers = [];
     function getLC() {
       const cs = getComputedStyle(document.documentElement);
-      const L = parseFloat(cs.getPropertyValue('--pp-oklch-l')) || 0.72;
-      const C = parseFloat(cs.getPropertyValue('--pp-oklch-c')) || 0.16;
+      const L = parseFloat(cs.getPropertyValue('--pp-oklch-l')) || 0.91;
+      const C = parseFloat(cs.getPropertyValue('--pp-oklch-c')) || 0.085;
       return [L, C];
     }
     function hueToHex(h) {
@@ -73,7 +81,33 @@
       for (let i = 0; i <= 36; i++) stops.push(`${hueToHex(i*10)} ${(i/36*100).toFixed(2)}%`);
       band.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
     }
+    function oklchHex(L, C, hDeg) {
+      const [r, g, b] = oklchToRgb([L, C, hDeg * Math.PI / 180]);
+      const to = (v) => Math.max(0, Math.min(255, v|0)).toString(16).padStart(2,'0');
+      return `#${to(r)}${to(g)}${to(b)}`;
+    }
+    function rebuildLCSliders() {
+      const [L, C] = getLC();
+      const lEl = document.getElementById('lc-l');
+      const cEl = document.getElementById('lc-c');
+      const lMin = +lEl.min, lMax = +lEl.max;
+      const cMin = +cEl.min, cMax = +cEl.max;
+      const sampleHue = paletteHues[0] !== undefined ? paletteHues[0] : 200;
+      const lStops = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        lStops.push(`${oklchHex(lMin + t * (lMax - lMin), C, sampleHue)} ${(t*100).toFixed(1)}%`);
+      }
+      lEl.style.background = `linear-gradient(to right, ${lStops.join(', ')})`;
+      const cStops = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        cStops.push(`${oklchHex(L, cMin + t * (cMax - cMin), sampleHue)} ${(t*100).toFixed(1)}%`);
+      }
+      cEl.style.background = `linear-gradient(to right, ${cStops.join(', ')})`;
+    }
     rebuildBand();
+    rebuildLCSliders();
     const swatchRow = document.getElementById('palette-swatches');
     const swatches = [];
     function applyPalette() {
@@ -185,6 +219,21 @@
     const inputs = document.querySelectorAll('#panel input[data-var]');
     const defaults = new Map([...inputs].map(i => [i, i.value]));
     const rerender = () => document.querySelectorAll('pipes-diagram').forEach(d => d.render && d.render());
+    function setColorVar(colorInp, alphaInp) {
+      const a = alphaInp ? +alphaInp.value : 1;
+      const hex = colorInp.value;
+      if (a >= 0.999) {
+        document.documentElement.style.setProperty(colorInp.dataset.var, hex);
+      } else {
+        const aa = Math.round(a * 255).toString(16).padStart(2, '0');
+        document.documentElement.style.setProperty(colorInp.dataset.var, hex + aa);
+      }
+    }
+    document.querySelectorAll('#panel .color-cell').forEach(cell => {
+      const c = cell.querySelector('input[type=color]');
+      const a = cell.querySelector('input[type=range]');
+      a.addEventListener('input', () => { setColorVar(c, a); rerender(); });
+    });
     inputs.forEach(inp => {
       const out = inp.type === 'range' ? inp.nextElementSibling : null;
       inp.addEventListener('input', () => {
@@ -192,7 +241,14 @@
         if (out) out.value = inp.value;
         if (inp.dataset.var === '--pp-oklch-l' || inp.dataset.var === '--pp-oklch-c') {
           rebuildBand();
+          rebuildLCSliders();
           applyPalette();
+          return;
+        }
+        if (inp.type === 'color') {
+          const a = inp.parentElement.querySelector('input[type=range]');
+          setColorVar(inp, a);
+          rerender();
           return;
         }
         rerender();
@@ -235,10 +291,12 @@
         document.documentElement.style.removeProperty(inp.dataset.var);
         if (inp.type === 'range') inp.nextElementSibling.value = inp.value;
       });
+      document.querySelectorAll('#panel .color-cell input[type=range]').forEach(a => { a.value = 1; });
       paletteHues.length = 0;
       defaultHues.forEach(h => paletteHues.push(h));
       countInput.value = paletteHues.length;
       countOut.value = paletteHues.length;
+      rebuildLCSliders();
       rebuildPaletteUI();
     });
     });
@@ -271,14 +329,14 @@
     </div>
 
     <div class="ex">
-      <pipes-diagram cells="6A C / 5F 5 / 32 8" sources="0,0:#e64; 2,2:#28c" caption="Two sources, two colors"></pipes-diagram>
-      <code>sources="0,0:#e64; 2,2:#28c"</code>
+      <pipes-diagram cells="6A C / 5F 5 / 32 8" sources="0,0:p0; 2,2:p1" caption="Two sources, two colors"></pipes-diagram>
+      <code>sources="0,0:p0; 2,2:p1"</code>
     </div>
 
     <div class="ex">
       <pipes-diagram interactive
         cells="6806C / 3A811 / 00680 / 40104 / 3AAA9"
-        sources="0,0:#e6453a; 4,0:#3478c8; 0,4:#2e9b4d; 2,2:#cc8a1a"
+        sources="0,0:p6; 4,0:p7; 0,4:p8; 2,2:p9"
         caption="Four networks — click to rotate cells">
       </pipes-diagram>
     </div>
@@ -295,20 +353,29 @@
 
     <div class="ex">
       <pipes-diagram interactive
-        cells="682AAAC / 78442ED / 1457811 / 6D3F804 / 116FEAD / 4411781 / 3B82928"
-        sources="0,0:#e6453a; 6,0:#ff8c1a; 3,3:#d4b51a; 0,6:#2e9b4d; 6,6:#3478c8; 1,3:#a050c0; 5,3:#d040a0"
-        caption="Tangled mess — click any cell to rotate">
+        cells="4EAAA34 / 6B3A36D / A4D2C6A / D5383A5 / A835CA4 / 5595336 / CDA89A9"
+        sources="3,3:p0"
+        caption="7×7 puzzle — rotate cells to connect every pipe">
       </pipes-diagram>
-      <code>7 sources, fully connected grid</code>
+      <code>real puzzle: spanning tree from center, scrambled</code>
     </div>
 
     <div class="ex">
       <pipes-diagram interactive
-        cells="682AAAC / 78442ED / 1457811 / 6D3F804 / 116FEAD / 4411781 / 3B82928"
+        cells="6EEEEEC / 7FFFFFD / 7FFFFFD / 7FFFFFD / 7FFFFFD / 7FFFFFD / 3BBBBB9"
         sources="0,0:p0; 6,0:p1; 3,3:p2; 0,6:p3; 6,6:p4; 1,3:p5; 5,3:p6"
-        caption="Tangled mess (palette-driven)">
+        caption="Tangled mess (cycles allowed; not a real puzzle)">
       </pipes-diagram>
-      <code>sources use p0–p6 from the palette</code>
+      <code>fully connected 7×7 with 7 sources</code>
+    </div>
+
+    <div class="ex">
+      <pipes-diagram wrapped
+        cells="A A A A A"
+        source="0,0"
+        caption="Wrapped 1×5 ring (left ↔ right)">
+      </pipes-diagram>
+      <code>wrapped attribute closes the topology</code>
     </div>
   </div>
 </body>

@@ -28,23 +28,59 @@ const GLYPH_TO_MASK = {
 
 class PipesDiagram extends HTMLElement {
   static get observedAttributes() {
-    return ['size', 'cells', 'source', 'sources', 'locked', 'mark-ends', 'wrap', 'caption', 'interactive'];
+    return ['size', 'cells', 'source', 'sources', 'locked', 'mark-ends', 'wrap', 'wrapped', 'caption', 'interactive'];
   }
 
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
     this._needsReparse = true;
+    this._userLocks = new Set();
+    this._animatingCells = new Set();
     this.shadowRoot.addEventListener('click', (e) => {
       if (!this.hasAttribute('interactive')) return;
       const target = e.composedPath().find(el => el && el.dataset && el.dataset.cell);
       if (!target) return;
-      const [x, y] = target.dataset.cell.split(',').map(Number);
-      if (this._lockedSet && this._lockedSet.has(`${x},${y}`)) return;
+      const key = target.dataset.cell;
+      const [x, y] = key.split(',').map(Number);
+      if (this._lockedSet && this._lockedSet.has(key)) return;
+      if (this._userLocks && this._userLocks.has(key)) return;
       if (!this._masks) return;
-      const m = this._masks[y][x];
-      this._masks[y][x] = ((m << 1) | (m >> 3)) & 0xF;
-      this.render();
+      if (this._animatingCells.has(key)) return;
+      // Animate the cell-rot group, then update mask and re-render.
+      const group = this.shadowRoot.querySelector(`g.cell-rot[data-rot="${key}"]`);
+      const ccw = e.shiftKey;
+      const finalize = () => {
+        this._animatingCells.delete(key);
+        const m = this._masks[y][x];
+        this._masks[y][x] = ccw ? (((m >> 1) | (m << 3)) & 0xF) : (((m << 1) | (m >> 3)) & 0xF);
+        this.render();
+      };
+      if (group) {
+        this._animatingCells.add(key);
+        group.addEventListener('transitionend', finalize, { once: true });
+        // Force layout, then set transform to trigger transition.
+        requestAnimationFrame(() => { group.style.transform = `rotate(${ccw ? -90 : 90}deg)`; });
+        // Safety fallback in case transitionend doesn't fire.
+        setTimeout(() => {
+          if (this._animatingCells.has(key)) finalize();
+        }, 400);
+      } else {
+        finalize();
+      }
+    });
+    this.shadowRoot.addEventListener('contextmenu', (e) => {
+      if (!this.hasAttribute('interactive')) return;
+      const target = e.composedPath().find(el => el && el.dataset && el.dataset.cell);
+      if (!target) return;
+      e.preventDefault();
+      const key = target.dataset.cell;
+      const nowLocked = !this._userLocks.has(key);
+      if (nowLocked) this._userLocks.add(key); else this._userLocks.delete(key);
+      // Partial DOM update so CSS transitions fire (re-rendering would replace the elements).
+      this.shadowRoot.querySelectorAll(`g[data-cellgroup="${key}"]`).forEach(g => {
+        g.dataset.locked = nowLocked ? 'true' : 'false';
+      });
     });
   }
 
@@ -201,9 +237,9 @@ class PipesDiagram extends HTMLElement {
     const C = cssNum('--pp-cell-size', 56);
     const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.22);
     const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.30);
-    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.22);
+    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.08);
     const WALL_W = cssNum('--pp-wall-width', 3);
-    const X_SIZE_FRAC = cssNum('--pp-x-size', 0.08);
+    const X_SIZE_FRAC = cssNum('--pp-x-size', 0.10);
     const BLEND_W = Math.max(0, Math.min(1, cssNum('--pp-blend-width', 1)));
     const COL = {
       bg: cssVar('--pp-bg', '#fff'),
@@ -212,6 +248,7 @@ class PipesDiagram extends HTMLElement {
       empty: cssVar('--pp-empty', '#fff'),
       filled: cssVar('--pp-palette-0', cssVar('--pp-filled', '#7fdcd0')),
       wall: cssVar('--pp-wall', '#000'),
+      lockedWall: cssVar('--pp-locked-wall', cssVar('--pp-wall', '#000')),
       source: cssVar('--pp-source', '#1a8a7c'),
       mark: cssVar('--pp-mark', '#c00'),
       caption: cssVar('--pp-caption', '#666'),
@@ -228,7 +265,7 @@ class PipesDiagram extends HTMLElement {
     }
     const lockedList = PipesDiagram.parseCoordList(this.getAttribute('locked'));
     const markEnds = this.hasAttribute('mark-ends');
-    const wrap = this.hasAttribute('wrap');
+    const wrap = this.hasAttribute('wrap') || this.hasAttribute('wrapped');
     const captionText = this.getAttribute('caption') || '';
 
     if (this._needsReparse || !this._masks) {
@@ -250,6 +287,7 @@ class PipesDiagram extends HTMLElement {
     if (rows === 0 || cols === 0) { this.shadowRoot.innerHTML = ''; return; }
 
     const lockedSet = new Set(lockedList.map(c => `${c.x},${c.y}`));
+    if (this._userLocks) for (const k of this._userLocks) lockedSet.add(k);
     this._lockedSet = lockedSet;
     const sourceColorMap = new Map(sources.map(s => [`${s.x},${s.y}`, s.color]));
     const rgbMap = PipesDiagram.computeConnected(masks, rows, cols, sources, wrap);
@@ -266,15 +304,17 @@ class PipesDiagram extends HTMLElement {
     parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}" viewBox="0 0 ${W} ${totalH}">`);
     parts.push('<defs>__DEFS__</defs>');
     const hatchId = `pp-hatch-${uid}`;
-    defs.push(`<pattern id="${hatchId}" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)"><rect width="4" height="8" fill="${COL.bg}"/><rect x="4" width="4" height="8" fill="${COL.locked}"/></pattern>`);
+    const HW = Math.max(1, cssNum('--pp-hatch-width', 4));
+    defs.push(`<pattern id="${hatchId}" patternUnits="userSpaceOnUse" width="${HW * 2}" height="${HW * 2}" patternTransform="rotate(45)"><rect width="${HW}" height="${HW * 2}" fill="${COL.bg}"/><rect x="${HW}" width="${HW}" height="${HW * 2}" fill="${COL.locked}"/></pattern>`);
 
-    // Cell backgrounds + grid
+    // Cell backgrounds + grid (locked-shade is a separate overlay for fade transitions)
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const isLocked = lockedSet.has(`${x},${y}`);
-        const fill = isLocked ? `url(#${hatchId})` : COL.bg;
-        const cursor = (this.hasAttribute('interactive') && !isLocked) ? ' style="cursor:pointer"' : '';
-        parts.push(`<rect data-cell="${x},${y}" x="${x * C}" y="${y * C}" width="${C}" height="${C}" fill="${fill}" stroke="${COL.grid}" stroke-width="1"${cursor}/>`);
+        parts.push(`<g class="cell-bg" data-cellgroup="${x},${y}" data-locked="${isLocked}">`);
+        parts.push(`<rect data-cell="${x},${y}" x="${x * C}" y="${y * C}" width="${C}" height="${C}" fill="${COL.bg}" stroke="${COL.grid}" stroke-width="1"/>`);
+        parts.push(`<rect class="locked-shade" pointer-events="none" x="${x * C}" y="${y * C}" width="${C}" height="${C}" fill="url(#${hatchId})"/>`);
+        parts.push(`</g>`);
       }
     }
 
@@ -286,6 +326,8 @@ class PipesDiagram extends HTMLElement {
         const cellRGB = rgbMap[y][x];
         const cellCSS = rgbToCSS(cellRGB) || COL.empty;
         const cx = x * C + C / 2, cy = y * C + C / 2;
+        const isLocked = lockedSet.has(`${x},${y}`);
+        parts.push(`<g class="cell-rot" data-rot="${x},${y}" data-cellgroup="${x},${y}" data-locked="${isLocked}" style="transform-origin:${cx}px ${cy}px">`);
         let fill = cellCSS;
         let armOverlays = [];
         // Per-cell gradient: pick stub-tip colors as average of (this cell, neighbor cell).
@@ -334,7 +376,7 @@ class PipesDiagram extends HTMLElement {
           parts.push(`<path d="${fillPath}" fill="url(#${id})" stroke="none" pointer-events="none"/>`);
         }
         for (const wp of wallPaths) {
-          parts.push(`<path d="${wp}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>`);
+          parts.push(`<path class="wall" d="${wp}" fill="none" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>`);
         }
 
         const srcColor = sourceColorMap.get(`${x},${y}`);
@@ -349,7 +391,7 @@ class PipesDiagram extends HTMLElement {
             parts.push(`<circle cx="${cx}" cy="${cy}" r="${rB}" fill="${cellCSS}" pointer-events="none"/>`);
             // Well wall arcs, skipping stub openings
             for (const arc of buildWellWallArcs(cx, cy, rB, w, m)) {
-              parts.push(`<path d="${arc}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linecap="round" pointer-events="none"/>`);
+              parts.push(`<path class="wall" d="${arc}" fill="none" stroke-width="${WALL_W}" stroke-linecap="round" pointer-events="none"/>`);
             }
           }
           // White center dot as the source marker
@@ -374,6 +416,7 @@ class PipesDiagram extends HTMLElement {
             parts.push(`<g stroke="${COL.mark}" stroke-width="2.5" stroke-linecap="round" pointer-events="none">${lines}</g>`);
           }
         }
+        parts.push('</g>');
       }
     }
 
@@ -383,7 +426,19 @@ class PipesDiagram extends HTMLElement {
     parts.push('</svg>');
 
     const html = parts.join('').replace('__DEFS__', defs.join(''));
-    this.shadowRoot.innerHTML = `<style>:host{display:inline-block;}rect[data-cell][style*="cursor:pointer"]:hover{fill:#eaf4ff !important;}</style>${html}`;
+    const css = `
+:host{display:inline-block;}
+g.cell-rot{transition:transform 180ms ease;}
+rect[data-cell]{transition:fill 200ms ease;cursor:default;}
+:host([interactive]) g.cell-bg[data-locked="false"] rect[data-cell]{cursor:pointer;}
+:host([interactive]) g.cell-bg[data-locked="false"] rect[data-cell]:hover{fill:#eaf4ff;}
+.locked-shade{transition:opacity 250ms ease;}
+g.cell-bg[data-locked="false"] .locked-shade{opacity:0;}
+g.cell-bg[data-locked="true"] .locked-shade{opacity:1;}
+.wall{transition:stroke 250ms ease;stroke:var(--pp-wall,#000);}
+g.cell-rot[data-locked="true"] .wall{stroke:var(--pp-locked-wall,var(--pp-wall,#000));}
+`;
+    this.shadowRoot.innerHTML = `<style>${css}</style>${html}`;
   }
 }
 

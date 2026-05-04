@@ -310,21 +310,31 @@ function buildClosedPath(segs, r) {
     const v = verts[i];
     const round = !prevSeg.isTip && !nextSeg.isTip;
 
+    let didArc = false;
     if (round) {
       const prev = verts[(i - 1 + n) % n];
       const next = verts[(i + 1) % n];
       const inDir = unitVec(prev, v);
       const outDir = unitVec(v, next);
-      const entry = [v[0] - r * inDir[0], v[1] - r * inDir[1]];
-      const exit = [v[0] + r * outDir[0], v[1] + r * outDir[1]];
       const cross = inDir[0] * outDir[1] - inDir[1] * outDir[0];
-      const sweep = cross > 0 ? 1 : 0;
-      if (!started) { d += `M ${entry[0]} ${entry[1]}`; started = true; }
-      else d += ` L ${entry[0]} ${entry[1]}`;
-      d += ` A ${r} ${r} 0 0 ${sweep} ${exit[0]} ${exit[1]}`;
-    } else {
-      if (!started) { d += `M ${v[0]} ${v[1]}`; started = true; }
-      else d += ` L ${v[0]} ${v[1]}`;
+      if (Math.abs(cross) > 1e-6) {
+        const entry = [v[0] - r * inDir[0], v[1] - r * inDir[1]];
+        const exit = [v[0] + r * outDir[0], v[1] + r * outDir[1]];
+        const sweep = cross > 0 ? 1 : 0;
+        if (!started) { d += `M ${entry[0]} ${entry[1]}`; started = true; }
+        else d += ` L ${entry[0]} ${entry[1]}`;
+        d += ` A ${r} ${r} 0 0 ${sweep} ${exit[0]} ${exit[1]}`;
+        didArc = true;
+      }
+    }
+    if (!didArc) {
+      // Collinear vertex: skip entirely (no rounding, no segment break needed).
+      // For sharp tip-adjacent corners, still emit an L (or M).
+      const isCollinearSkip = round; // already-round but collinear — fall through, skip
+      if (!isCollinearSkip) {
+        if (!started) { d += `M ${v[0]} ${v[1]}`; started = true; }
+        else d += ` L ${v[0]} ${v[1]}`;
+      }
     }
   }
   d += ' Z';
@@ -367,9 +377,10 @@ function buildOpenRunPath(segs, runIdxs, r) {
     const prev = verts[i - 1], v = verts[i], next = verts[i + 1];
     const inDir = unitVec(prev, v);
     const outDir = unitVec(v, next);
+    const cross = inDir[0] * outDir[1] - inDir[1] * outDir[0];
+    if (Math.abs(cross) < 1e-6) continue; // collinear — skip
     const entry = [v[0] - r * inDir[0], v[1] - r * inDir[1]];
     const exit = [v[0] + r * outDir[0], v[1] + r * outDir[1]];
-    const cross = inDir[0] * outDir[1] - inDir[1] * outDir[0];
     const sweep = cross > 0 ? 1 : 0;
     d += ` L ${entry[0]} ${entry[1]} A ${r} ${r} 0 0 ${sweep} ${exit[0]} ${exit[1]}`;
   }

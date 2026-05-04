@@ -149,7 +149,7 @@ class PipesDiagram extends HTMLElement {
   // BFS from each source independently, recording distance from each source to every cell.
   // Returns rows×cols of color strings (inverse-distance² weighted blend of source colors),
   // or null if no source reaches the cell.
-  static computeConnected(masks, rows, cols, sources, wrap) {
+  static computeConnected(masks, rows, cols, sources, wrap, lBoost = 1, cBoost = 1) {
     if (sources.length === 0) return Array.from({ length: rows }, () => new Array(cols).fill(null));
 
     const dists = sources.map(() => Array.from({ length: rows }, () => new Array(cols).fill(Infinity)));
@@ -185,9 +185,9 @@ class PipesDiagram extends HTMLElement {
           const d = dists[i][y][x];
           if (d === Infinity) continue;
           reachOklch.push(srcOKLCh[i]);
-          reachW.push(d === 0 ? 1e6 : 1 / (d * d));
+          reachW.push(d === 0 ? 1e6 : 1 / d);
         }
-        if (reachOklch.length > 0) rgbMap[y][x] = blendOklchToRgb(reachOklch, reachW);
+        if (reachOklch.length > 0) rgbMap[y][x] = blendOklchToRgb(reachOklch, reachW, lBoost, cBoost);
       }
     }
     return rgbMap;
@@ -200,15 +200,17 @@ class PipesDiagram extends HTMLElement {
 
     const C = cssNum('--pp-cell-size', 56);
     const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.22);
-    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.23);
-    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.10);
+    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.30);
+    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.22);
     const WALL_W = cssNum('--pp-wall-width', 3);
+    const X_SIZE_FRAC = cssNum('--pp-x-size', 0.08);
+    const BLEND_W = Math.max(0, Math.min(1, cssNum('--pp-blend-width', 1)));
     const COL = {
       bg: cssVar('--pp-bg', '#fff'),
       grid: cssVar('--pp-grid', '#e0e0e0'),
       locked: cssVar('--pp-locked', '#999'),
       empty: cssVar('--pp-empty', '#fff'),
-      filled: cssVar('--pp-filled', '#7fdcd0'),
+      filled: cssVar('--pp-palette-0', cssVar('--pp-filled', '#7fdcd0')),
       wall: cssVar('--pp-wall', '#000'),
       source: cssVar('--pp-source', '#1a8a7c'),
       mark: cssVar('--pp-mark', '#c00'),
@@ -219,6 +221,11 @@ class PipesDiagram extends HTMLElement {
     const cellsAttr = this.getAttribute('cells') || '';
     const sourcesAttr = this.getAttribute('sources') || this.getAttribute('source') || '';
     const sources = PipesDiagram.parseSourceList(sourcesAttr, COL.filled);
+    // Resolve palette references like "p0"–"p9" to CSS vars --pp-palette-N.
+    for (const s of sources) {
+      const m = /^p(\d)$/.exec(s.color.trim());
+      if (m) s.color = cssVar(`--pp-palette-${m[1]}`, s.color);
+    }
     const lockedList = PipesDiagram.parseCoordList(this.getAttribute('locked'));
     const markEnds = this.hasAttribute('mark-ends');
     const wrap = this.hasAttribute('wrap');
@@ -259,7 +266,7 @@ class PipesDiagram extends HTMLElement {
     parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}" viewBox="0 0 ${W} ${totalH}">`);
     parts.push('<defs>__DEFS__</defs>');
     const hatchId = `pp-hatch-${uid}`;
-    defs.push(`<pattern id="${hatchId}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" fill="${COL.bg}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${COL.locked}" stroke-width="2"/></pattern>`);
+    defs.push(`<pattern id="${hatchId}" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)"><rect width="4" height="8" fill="${COL.bg}"/><rect x="4" width="4" height="8" fill="${COL.locked}"/></pattern>`);
 
     // Cell backgrounds + grid
     for (let y = 0; y < rows; y++) {
@@ -280,8 +287,9 @@ class PipesDiagram extends HTMLElement {
         const cellCSS = rgbToCSS(cellRGB) || COL.empty;
         const cx = x * C + C / 2, cy = y * C + C / 2;
         let fill = cellCSS;
+        let armOverlays = [];
         // Per-cell gradient: pick stub-tip colors as average of (this cell, neighbor cell).
-        // 1 stub: 2-stop axis tip→center.  2 stubs: 3-stop tip→center→tip.  3+: solid.
+        // 1 stub: 2-stop axis tip→center.  2 stubs: 3-stop tip→center→tip.  3+: solid base + per-arm overlays.
         if (cellRGB) {
           const stubs = DIR_ORDER.filter(d => masks[y][x] & DIRS[d].bit);
           const tipPos = {
@@ -291,25 +299,40 @@ class PipesDiagram extends HTMLElement {
           for (const d of stubs) {
             let nx = x + DIRS[d].dx, ny = y + DIRS[d].dy;
             if (wrap) { nx = (nx + cols) % cols; ny = (ny + rows) % rows; }
-            const nbr = (nx >= 0 && ny >= 0 && nx < cols && ny < rows) ? rgbMap[ny][nx] : null;
+            const inGrid = nx >= 0 && ny >= 0 && nx < cols && ny < rows;
+            const connected = inGrid && (masks[ny][nx] & DIRS[OPPOSITE[d]].bit);
+            const nbr = connected ? rgbMap[ny][nx] : null;
             tipRGB[d] = nbr ? avgRGB(cellRGB, nbr) : cellRGB;
           }
+          const lo = 50 - 50 * BLEND_W, hi = 50 + 50 * BLEND_W;
           if (stubs.length === 1) {
             const d = stubs[0];
             const id = `pp-${uid}-${x}-${y}`;
-            defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${tipPos[d][0]}" y1="${tipPos[d][1]}" x2="${cx}" y2="${cy}"><stop offset="0%" stop-color="${rgbToCSS(tipRGB[d])}"/><stop offset="100%" stop-color="${cellCSS}"/></linearGradient>`);
+            const tc = rgbToCSS(tipRGB[d]);
+            defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${tipPos[d][0]}" y1="${tipPos[d][1]}" x2="${cx}" y2="${cy}"><stop offset="0%" stop-color="${tc}"/><stop offset="${lo}%" stop-color="${tc}"/><stop offset="${hi}%" stop-color="${cellCSS}"/><stop offset="100%" stop-color="${cellCSS}"/></linearGradient>`);
             fill = `url(#${id})`;
           } else if (stubs.length === 2) {
             const [a, b] = stubs;
             const id = `pp-${uid}-${x}-${y}`;
-            defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${tipPos[a][0]}" y1="${tipPos[a][1]}" x2="${tipPos[b][0]}" y2="${tipPos[b][1]}"><stop offset="0%" stop-color="${rgbToCSS(tipRGB[a])}"/><stop offset="50%" stop-color="${cellCSS}"/><stop offset="100%" stop-color="${rgbToCSS(tipRGB[b])}"/></linearGradient>`);
+            const ta = rgbToCSS(tipRGB[a]), tb = rgbToCSS(tipRGB[b]);
+            defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${tipPos[a][0]}" y1="${tipPos[a][1]}" x2="${tipPos[b][0]}" y2="${tipPos[b][1]}"><stop offset="0%" stop-color="${ta}"/><stop offset="${lo}%" stop-color="${ta}"/><stop offset="50%" stop-color="${cellCSS}"/><stop offset="${hi}%" stop-color="${tb}"/><stop offset="100%" stop-color="${tb}"/></linearGradient>`);
             fill = `url(#${id})`;
+          } else if (stubs.length >= 3) {
+            // Solid base + per-arm linear-gradient overlays (tipRGB opaque → tipRGB transparent at center).
+            for (const d of stubs) {
+              const id = `pp-${uid}-${x}-${y}-${d}`;
+              const tc = rgbToCSS(tipRGB[d]);
+              defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${tipPos[d][0]}" y1="${tipPos[d][1]}" x2="${cx}" y2="${cy}"><stop offset="0%" stop-color="${tc}" stop-opacity="1"/><stop offset="${lo}%" stop-color="${tc}" stop-opacity="1"/><stop offset="${hi}%" stop-color="${tc}" stop-opacity="0"/><stop offset="100%" stop-color="${tc}" stop-opacity="0"/></linearGradient>`);
+              armOverlays.push(id);
+            }
           }
-          // 3+ stubs: leave as solid cellCSS (gradient would be ill-defined).
         }
         const r = C * ELBOW_R_FRAC;
         const { fillPath, wallPaths } = pipePaths(m, x * C, y * C, C, PIPE_W_FRAC, BULB_R_FRAC, r);
         parts.push(`<path d="${fillPath}" fill="${fill}" stroke="none" pointer-events="none"/>`);
+        for (const id of armOverlays) {
+          parts.push(`<path d="${fillPath}" fill="url(#${id})" stroke="none" pointer-events="none"/>`);
+        }
         for (const wp of wallPaths) {
           parts.push(`<path d="${wp}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>`);
         }
@@ -330,7 +353,7 @@ class PipesDiagram extends HTMLElement {
             }
           }
           // White center dot as the source marker
-          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.085}" fill="#fff" pointer-events="none"/>`);
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.11}" fill="#fff" pointer-events="none"/>`);
         }
 
         if (markEnds) {
@@ -345,7 +368,7 @@ class PipesDiagram extends HTMLElement {
             if (!exposed) continue;
             const tipX = cx + DIRS[d].dx * C / 2;
             const tipY = cy + DIRS[d].dy * C / 2;
-            const r = C * 0.08;
+            const r = C * X_SIZE_FRAC;
             const lines = `<line x1="${tipX - r}" y1="${tipY - r}" x2="${tipX + r}" y2="${tipY + r}"/><line x1="${tipX - r}" y1="${tipY + r}" x2="${tipX + r}" y2="${tipY - r}"/>`;
             parts.push(`<g stroke="#fff" stroke-width="6" stroke-linecap="round" pointer-events="none">${lines}</g>`);
             parts.push(`<g stroke="${COL.mark}" stroke-width="2.5" stroke-linecap="round" pointer-events="none">${lines}</g>`);
@@ -360,7 +383,7 @@ class PipesDiagram extends HTMLElement {
     parts.push('</svg>');
 
     const html = parts.join('').replace('__DEFS__', defs.join(''));
-    this.shadowRoot.innerHTML = `<style>:host{display:inline-block;}</style>${html}`;
+    this.shadowRoot.innerHTML = `<style>:host{display:inline-block;}rect[data-cell][style*="cursor:pointer"]:hover{fill:#eaf4ff !important;}</style>${html}`;
   }
 }
 
@@ -399,7 +422,7 @@ function oklchToRgb([L, C, h]) {
 }
 // Weighted blend of OKLCh colors. Hue is blended via vector sum (weighted by chroma so
 // near-gray colors don't yank the hue). Returns RGB.
-function blendOklchToRgb(oklchs, weights) {
+function blendOklchToRgb(oklchs, weights, lBoost = 1, cBoost = 1) {
   let sumL = 0, sumC = 0, sx = 0, cx = 0, totalW = 0;
   for (let i = 0; i < oklchs.length; i++) {
     const [L, C, h] = oklchs[i];
@@ -408,7 +431,7 @@ function blendOklchToRgb(oklchs, weights) {
     sx += Math.sin(h) * w * C; cx += Math.cos(h) * w * C;
     totalW += w;
   }
-  const L = sumL / totalW, C = sumC / totalW;
+  const L = (sumL / totalW) * lBoost, C = (sumC / totalW) * cBoost;
   const h = (sx === 0 && cx === 0) ? 0 : Math.atan2(sx, cx);
   return oklchToRgb([L, C, h]);
 }

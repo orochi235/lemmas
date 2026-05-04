@@ -10,11 +10,239 @@
     .examples { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
     .ex { display: flex; flex-direction: column; gap: 0.25rem; }
     .ex code { font-size: 0.8rem; color: #555; background: #f5f5f5; padding: 2px 6px; border-radius: 3px; }
+    #panel { background: #f5f5f5; border: 1px solid #ddd; border-radius: 6px; padding: 0.75rem 1rem; margin: 1rem 0 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem 1rem; font-size: 0.85rem; }
+    #panel label { display: flex; align-items: center; gap: 0.5rem; }
+    #panel input[type=range] { flex: 1; }
+    #panel input[type=color] { width: 2rem; height: 1.5rem; padding: 0; border: 1px solid #bbb; background: none; }
+    #panel output { font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; color: #555; }
   </style>
 </head>
 <body>
   <h1>Pipes</h1>
   <p>Lemma collection coming soon. The diagrams below exercise <code>&lt;pipes-diagram&gt;</code>.</p>
+
+  <div id="panel">
+    <label>cell-size <input type="range" min="24" max="96" step="1" value="56" data-var="--pp-cell-size" data-unit=""><output>56</output></label>
+    <label>pipe-width <input type="range" min="0.05" max="0.45" step="0.01" value="0.22" data-var="--pp-pipe-width"><output>0.22</output></label>
+    <label>bulb-radius <input type="range" min="0.10" max="0.45" step="0.01" value="0.30" data-var="--pp-bulb-radius"><output>0.30</output></label>
+    <label>elbow-radius <input type="range" min="0.00" max="0.45" step="0.01" value="0.22" data-var="--pp-elbow-radius"><output>0.22</output></label>
+    <label>wall-width <input type="range" min="1" max="8" step="0.5" value="3" data-var="--pp-wall-width"><output>3</output></label>
+    <label>x-size <input type="range" min="0.02" max="0.20" step="0.01" value="0.08" data-var="--pp-x-size"><output>0.08</output></label>
+    <label>oklch L <input type="range" min="0.2" max="0.95" step="0.01" value="0.72" data-var="--pp-oklch-l"><output>0.72</output></label>
+    <label>oklch C <input type="range" min="0" max="0.4" step="0.005" value="0.16" data-var="--pp-oklch-c"><output>0.16</output></label>
+    <label>blend-width <input type="range" min="0" max="1" step="0.01" value="1" data-var="--pp-blend-width"><output>1.00</output></label>
+    <label>bg <input type="color" value="#ffffff" data-var="--pp-bg"></label>
+    <label>grid <input type="color" value="#e0e0e0" data-var="--pp-grid"></label>
+    <label>locked <input type="color" value="#999999" data-var="--pp-locked"></label>
+    <label>empty <input type="color" value="#ffffff" data-var="--pp-empty"></label>
+    <label>wall <input type="color" value="#000000" data-var="--pp-wall"></label>
+    <label>source <input type="color" value="#1a8a7c" data-var="--pp-source"></label>
+    <label>mark <input type="color" value="#cc0000" data-var="--pp-mark"></label>
+    <label>caption <input type="color" value="#666666" data-var="--pp-caption"></label>
+    <label style="grid-column:1/-1;">palette-count <input type="range" id="palette-count" min="1" max="16" step="1" value="10" list="palette-count-ticks" style="flex:1;"><output id="palette-count-out">10</output>
+      <datalist id="palette-count-ticks">
+        <option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="15"></option><option value="16"></option>
+      </datalist>
+    </label>
+    <div id="palette-band" style="grid-column:1/-1; position:relative; height:20px; border:1px solid #888; border-radius:3px; user-select:none;"></div>
+    <div id="palette-swatches" style="grid-column:1/-1; display:flex; gap:4px; margin-top:0.75rem;"></div>
+    <label><button type="button" id="panel-reset">Reset</button> <button type="button" id="panel-copy">Copy params</button> <button type="button" id="panel-distribute">Distribute</button></label>
+  </div>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+    // Hue band with 10 draggable palette markers.
+    const band = document.getElementById('palette-band');
+    const defaultHues = [170, 5, 215, 135, 35, 285, 25, 320, 50, 190];
+    const paletteHues = defaultHues.slice();
+    const markers = [];
+    function getLC() {
+      const cs = getComputedStyle(document.documentElement);
+      const L = parseFloat(cs.getPropertyValue('--pp-oklch-l')) || 0.72;
+      const C = parseFloat(cs.getPropertyValue('--pp-oklch-c')) || 0.16;
+      return [L, C];
+    }
+    function hueToHex(h) {
+      const [L, C] = getLC();
+      const rad = h * Math.PI / 180;
+      const [r, g, b] = oklchToRgb([L, C, rad]);
+      const to = (v) => Math.max(0, Math.min(255, v|0)).toString(16).padStart(2,'0');
+      return `#${to(r)}${to(g)}${to(b)}`;
+    }
+    function rebuildBand() {
+      const stops = [];
+      for (let i = 0; i <= 36; i++) stops.push(`${hueToHex(i*10)} ${(i/36*100).toFixed(2)}%`);
+      band.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+    }
+    rebuildBand();
+    const swatchRow = document.getElementById('palette-swatches');
+    const swatches = [];
+    function applyPalette() {
+      paletteHues.forEach((h, i) => {
+        const hex = hueToHex(h);
+        document.documentElement.style.setProperty(`--pp-palette-${i}`, hex);
+        if (swatches[i]) swatches[i].style.background = hex;
+      });
+      document.querySelectorAll('pipes-diagram').forEach(d => d.render && d.render());
+    }
+    function makeMarker(i) {
+      const m = document.createElement('div');
+      m.dataset.idx = i;
+      m.textContent = i;
+      m.style.cssText = 'position:absolute;top:-3px;width:18px;height:26px;margin-left:-9px;background:rgba(255,255,255,0.35);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border:1px solid rgba(0,0,0,0.4);border-radius:2px;cursor:ew-resize;font-size:13px;text-align:center;line-height:24px;font-weight:bold;color:#000;text-shadow:0 0 2px rgba(255,255,255,0.7);box-shadow:0 1px 2px rgba(0,0,0,0.2);';
+      m.style.left = (paletteHues[i]/360*100) + '%';
+      m.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        m.setPointerCapture(e.pointerId);
+        const idx = +m.dataset.idx;
+        const r0 = band.getBoundingClientRect();
+        const startX = e.clientX;
+        const startHues = paletteHues.slice();
+        const move = (ev) => {
+          const r = band.getBoundingClientRect();
+          if (ev.shiftKey) {
+            const deltaDeg = ((ev.clientX - startX) / r.width) * 360;
+            paletteHues.forEach((_, i) => {
+              const h = ((startHues[i] + deltaDeg) % 360 + 360) % 360;
+              paletteHues[i] = h;
+              markers[i].style.left = (h/360*100) + '%';
+            });
+          } else {
+            const f = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+            paletteHues[idx] = f * 360;
+            m.style.left = (f * 100) + '%';
+          }
+          applyPalette();
+        };
+        const up = () => { m.removeEventListener('pointermove', move); m.removeEventListener('pointerup', up); };
+        m.addEventListener('pointermove', move);
+        m.addEventListener('pointerup', up);
+      });
+      return m;
+    }
+    function makeSwatch(i) {
+      const s = document.createElement('div');
+      s.style.cssText = 'flex:1;height:12px;border:1px solid #888;border-radius:3px;cursor:grab;';
+      s.draggable = true;
+      s.dataset.idx = i;
+      s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', s.dataset.idx); e.dataTransfer.effectAllowed = 'move'; });
+      s.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; });
+      s.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const from = +e.dataTransfer.getData('text/plain');
+        const to = +s.dataset.idx;
+        if (from === to) return;
+        const [moved] = paletteHues.splice(from, 1);
+        paletteHues.splice(to, 0, moved);
+        paletteHues.forEach((h, idx) => { markers[idx].style.left = (h/360*100) + '%'; });
+        applyPalette();
+      });
+      return s;
+    }
+    function rebuildPaletteUI() {
+      // Sync DOM children to paletteHues.length.
+      // Markers
+      while (markers.length > paletteHues.length) {
+        const m = markers.pop();
+        m.remove();
+      }
+      while (markers.length < paletteHues.length) {
+        const m = makeMarker(markers.length);
+        band.appendChild(m);
+        markers.push(m);
+      }
+      markers.forEach((m, i) => { m.dataset.idx = i; m.textContent = i; m.style.left = (paletteHues[i]/360*100) + '%'; });
+      // Swatches
+      while (swatches.length > paletteHues.length) {
+        const s = swatches.pop();
+        s.remove();
+      }
+      while (swatches.length < paletteHues.length) {
+        const s = makeSwatch(swatches.length);
+        swatchRow.appendChild(s);
+        swatches.push(s);
+      }
+      swatches.forEach((s, i) => { s.dataset.idx = i; });
+      applyPalette();
+    }
+    rebuildPaletteUI();
+
+    const countInput = document.getElementById('palette-count');
+    const countOut = document.getElementById('palette-count-out');
+    countInput.addEventListener('input', () => {
+      const n = +countInput.value;
+      countOut.value = n;
+      if (n > paletteHues.length) {
+        while (paletteHues.length < n) {
+          const i = paletteHues.length;
+          paletteHues.push(defaultHues[i] !== undefined ? defaultHues[i] : (i * 360 / n) % 360);
+        }
+      } else {
+        paletteHues.length = n;
+      }
+      rebuildPaletteUI();
+    });
+
+    const inputs = document.querySelectorAll('#panel input[data-var]');
+    const defaults = new Map([...inputs].map(i => [i, i.value]));
+    const rerender = () => document.querySelectorAll('pipes-diagram').forEach(d => d.render && d.render());
+    inputs.forEach(inp => {
+      const out = inp.type === 'range' ? inp.nextElementSibling : null;
+      inp.addEventListener('input', () => {
+        document.documentElement.style.setProperty(inp.dataset.var, inp.value);
+        if (out) out.value = inp.value;
+        if (inp.dataset.var === '--pp-oklch-l' || inp.dataset.var === '--pp-oklch-c') {
+          rebuildBand();
+          applyPalette();
+          return;
+        }
+        rerender();
+      });
+    });
+    document.getElementById('panel-distribute').addEventListener('click', () => {
+      const N = paletteHues.length;
+      // Pick step k coprime to N, near N/2, so adjacent palette indices aren't adjacent in hue.
+      const gcd = (a, b) => b ? gcd(b, a % b) : a;
+      let k = 1;
+      if (N > 2) {
+        const target = Math.floor(N / 2);
+        for (let off = 0; off < N; off++) {
+          for (const sign of [1, -1]) {
+            const cand = target + sign * off;
+            if (cand >= 1 && cand < N && gcd(cand, N) === 1) { k = cand; off = N; break; }
+          }
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        paletteHues[i] = ((i * k) % N) * 360 / N;
+        markers[i].style.left = (paletteHues[i] / 360 * 100) + '%';
+      }
+      applyPalette();
+    });
+    document.getElementById('panel-copy').addEventListener('click', async (e) => {
+      const lines = [...inputs].map(i => `  ${i.dataset.var}: ${i.value};`).join('\n');
+      const snippet = `:root {\n${lines}\n}`;
+      try {
+        await navigator.clipboard.writeText(snippet);
+        e.target.textContent = 'Copied!';
+        setTimeout(() => { e.target.textContent = 'Copy params'; }, 1200);
+      } catch {
+        prompt('Copy:', snippet);
+      }
+    });
+    document.getElementById('panel-reset').addEventListener('click', () => {
+      inputs.forEach(inp => {
+        inp.value = defaults.get(inp);
+        document.documentElement.style.removeProperty(inp.dataset.var);
+        if (inp.type === 'range') inp.nextElementSibling.value = inp.value;
+      });
+      paletteHues.length = 0;
+      defaultHues.forEach(h => paletteHues.push(h));
+      countInput.value = paletteHues.length;
+      countOut.value = paletteHues.length;
+      rebuildPaletteUI();
+    });
+    });
+  </script>
 
   <div class="examples">
     <div class="ex">
@@ -63,6 +291,24 @@
       </pipes-diagram>
       <code>convergence</code>
       <code>5×5 with four sources</code>
+    </div>
+
+    <div class="ex">
+      <pipes-diagram interactive
+        cells="682AAAC / 78442ED / 1457811 / 6D3F804 / 116FEAD / 4411781 / 3B82928"
+        sources="0,0:#e6453a; 6,0:#ff8c1a; 3,3:#d4b51a; 0,6:#2e9b4d; 6,6:#3478c8; 1,3:#a050c0; 5,3:#d040a0"
+        caption="Tangled mess — click any cell to rotate">
+      </pipes-diagram>
+      <code>7 sources, fully connected grid</code>
+    </div>
+
+    <div class="ex">
+      <pipes-diagram interactive
+        cells="682AAAC / 78442ED / 1457811 / 6D3F804 / 116FEAD / 4411781 / 3B82928"
+        sources="0,0:p0; 6,0:p1; 3,3:p2; 0,6:p3; 6,6:p4; 1,3:p5; 5,3:p6"
+        caption="Tangled mess (palette-driven)">
+      </pipes-diagram>
+      <code>sources use p0–p6 from the palette</code>
     </div>
   </div>
 </body>

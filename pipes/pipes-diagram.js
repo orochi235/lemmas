@@ -176,7 +176,7 @@ class PipesDiagram extends HTMLElement {
     });
 
     const srcRGB = sources.map(s => parseCSSColor(s.color));
-    const colors = Array.from({ length: rows }, () => new Array(cols).fill(null));
+    const rgbMap = Array.from({ length: rows }, () => new Array(cols).fill(null));
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         let totalW = 0, r = 0, g = 0, b = 0;
@@ -187,10 +187,10 @@ class PipesDiagram extends HTMLElement {
           r += srcRGB[i][0] * w; g += srcRGB[i][1] * w; b += srcRGB[i][2] * w;
           totalW += w;
         }
-        if (totalW > 0) colors[y][x] = `rgb(${Math.round(r / totalW)}, ${Math.round(g / totalW)}, ${Math.round(b / totalW)})`;
+        if (totalW > 0) rgbMap[y][x] = [Math.round(r / totalW), Math.round(g / totalW), Math.round(b / totalW)];
       }
     }
-    return colors;
+    return rgbMap;
   }
 
   render() {
@@ -245,14 +245,19 @@ class PipesDiagram extends HTMLElement {
     const lockedSet = new Set(lockedList.map(c => `${c.x},${c.y}`));
     this._lockedSet = lockedSet;
     const sourceColorMap = new Map(sources.map(s => [`${s.x},${s.y}`, s.color]));
-    const colorMap = PipesDiagram.computeConnected(masks, rows, cols, sources, wrap);
+    const rgbMap = PipesDiagram.computeConnected(masks, rows, cols, sources, wrap);
+    const rgbToCSS = (rgb) => rgb ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})` : null;
+    const avgRGB = (a, b) => [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2), Math.round((a[2] + b[2]) / 2)];
 
     const W = cols * C, H = rows * C;
     const captionH = captionText ? 28 : 0;
     const totalH = H + captionH;
 
     const parts = [];
+    const defs = [];
+    const uid = (this._uid ||= Math.random().toString(36).slice(2, 8));
     parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}" viewBox="0 0 ${W} ${totalH}">`);
+    parts.push('<defs>__DEFS__</defs>');
 
     // Cell backgrounds + grid
     for (let y = 0; y < rows; y++) {
@@ -269,9 +274,37 @@ class PipesDiagram extends HTMLElement {
       for (let x = 0; x < cols; x++) {
         const m = masks[y][x];
         if (m === 0) continue;
-        const cellColor = colorMap[y][x];
-        const fill = cellColor || COL.empty;
+        const cellRGB = rgbMap[y][x];
+        const cellCSS = rgbToCSS(cellRGB) || COL.empty;
         const cx = x * C + C / 2, cy = y * C + C / 2;
+        let fill = cellCSS;
+        // Per-cell gradient: pick stub-tip colors as average of (this cell, neighbor cell).
+        // 1 stub: 2-stop axis tip→center.  2 stubs: 3-stop tip→center→tip.  3+: solid.
+        if (cellRGB) {
+          const stubs = DIR_ORDER.filter(d => masks[y][x] & DIRS[d].bit);
+          const tipPos = {
+            U: [cx, y * C], R: [x * C + C, cy], D: [cx, y * C + C], L: [x * C, cy],
+          };
+          const tipRGB = {};
+          for (const d of stubs) {
+            let nx = x + DIRS[d].dx, ny = y + DIRS[d].dy;
+            if (wrap) { nx = (nx + cols) % cols; ny = (ny + rows) % rows; }
+            const nbr = (nx >= 0 && ny >= 0 && nx < cols && ny < rows) ? rgbMap[ny][nx] : null;
+            tipRGB[d] = nbr ? avgRGB(cellRGB, nbr) : cellRGB;
+          }
+          if (stubs.length === 1) {
+            const d = stubs[0];
+            const id = `pp-${uid}-${x}-${y}`;
+            defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${tipPos[d][0]}" y1="${tipPos[d][1]}" x2="${cx}" y2="${cy}"><stop offset="0%" stop-color="${rgbToCSS(tipRGB[d])}"/><stop offset="100%" stop-color="${cellCSS}"/></linearGradient>`);
+            fill = `url(#${id})`;
+          } else if (stubs.length === 2) {
+            const [a, b] = stubs;
+            const id = `pp-${uid}-${x}-${y}`;
+            defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${tipPos[a][0]}" y1="${tipPos[a][1]}" x2="${tipPos[b][0]}" y2="${tipPos[b][1]}"><stop offset="0%" stop-color="${rgbToCSS(tipRGB[a])}"/><stop offset="50%" stop-color="${cellCSS}"/><stop offset="100%" stop-color="${rgbToCSS(tipRGB[b])}"/></linearGradient>`);
+            fill = `url(#${id})`;
+          }
+          // 3+ stubs: leave as solid cellCSS (gradient would be ill-defined).
+        }
         const r = C * ELBOW_R_FRAC;
         const { fillPath, wallPaths } = pipePaths(m, x * C, y * C, C, PIPE_W_FRAC, BULB_R_FRAC, r);
         parts.push(`<path d="${fillPath}" fill="${fill}" stroke="none" pointer-events="none"/>`);
@@ -310,7 +343,8 @@ class PipesDiagram extends HTMLElement {
     }
     parts.push('</svg>');
 
-    this.shadowRoot.innerHTML = `<style>:host{display:inline-block;}</style>${parts.join('')}`;
+    const html = parts.join('').replace('__DEFS__', defs.join(''));
+    this.shadowRoot.innerHTML = `<style>:host{display:inline-block;}</style>${html}`;
   }
 }
 

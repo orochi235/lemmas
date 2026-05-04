@@ -4,8 +4,43 @@
   <meta charset="utf-8">
   <title>Pipes — Lemmas</title>
   <script src="pipes-diagram.js" defer></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { margin-bottom: 0.25rem; }
+    .examples { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
+    .ex { display: flex; flex-direction: column; gap: 0.25rem; }
+    .ex code { font-size: 0.8rem; color: #555; background: #f5f5f5; padding: 2px 6px; border-radius: 3px; }
+  </style>
 </head>
 <body>
   <h1>Pipes</h1>
+  <p>Lemma collection coming soon. The diagrams below exercise <code>&lt;pipes-diagram&gt;</code>.</p>
+
+  <div class="examples">
+    <div class="ex">
+      <pipes-diagram cells="6A C / 5F 5 / 32 8" source="1,1" caption="3×3 with center source"></pipes-diagram>
+      <code>cells="6A C / 5F 5 / 32 8"</code>
+    </div>
+
+    <div class="ex">
+      <pipes-diagram cells="2 A 8 / 4 F 1 / 2 8 0" source="1,1" caption="Disconnected branch"></pipes-diagram>
+      <code>cells="2 A 8 / 4 F 1 / 2 8 0"</code>
+    </div>
+
+    <div class="ex">
+      <pipes-diagram cells="0: RD LR LD; 1: U . U; 2: RU LR LU" source="1,1" locked="0,0; 2,2" caption="Row-form, locked corners"></pipes-diagram>
+      <code>row-form syntax</code>
+    </div>
+
+    <div class="ex">
+      <pipes-diagram cells="┌─┐ / │.│ / └─┘" source="0,0" caption="Glyph form"></pipes-diagram>
+      <code>cells="┌─┐ / │.│ / └─┘"</code>
+    </div>
+
+    <div class="ex">
+      <pipes-diagram cells="2 8 / 1 4" mark-ends caption="Single-stub bulbs + ends marked"></pipes-diagram>
+      <code>mark-ends</code>
+    </div>
+  </div>
 </body>
 </html>

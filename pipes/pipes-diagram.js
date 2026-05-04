@@ -148,9 +148,9 @@ class PipesDiagram extends HTMLElement {
     const cssVar = (n, f) => cs.getPropertyValue(n).trim() || f;
 
     const C = cssNum('--pp-cell-size', 56);
-    const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.28);
-    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.22);
-    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.18);
+    const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.22);
+    const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.20);
+    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.34);
     const WALL_W = cssNum('--pp-wall-width', 3);
     const COL = {
       bg: cssVar('--pp-bg', '#fff'),

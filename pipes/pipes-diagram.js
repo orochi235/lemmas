@@ -146,30 +146,48 @@ class PipesDiagram extends HTMLElement {
     return { masks, rows: masks.length, cols };
   }
 
-  // BFS from each source. Returns rows×cols array of color strings (or null if not filled).
-  // Earlier sources claim cells before later ones; collisions (sources connected via pipes)
-  // keep the earlier color.
+  // BFS from each source independently, recording distance from each source to every cell.
+  // Returns rows×cols of color strings (inverse-distance² weighted blend of source colors),
+  // or null if no source reaches the cell.
   static computeConnected(masks, rows, cols, sources, wrap) {
-    const colors = Array.from({ length: rows }, () => new Array(cols).fill(null));
-    for (const src of sources) {
-      if (!src || src.x < 0 || src.y < 0 || src.x >= cols || src.y >= rows) continue;
-      if (colors[src.y][src.x]) continue;
-      colors[src.y][src.x] = src.color;
-      if (masks[src.y][src.x] === 0) continue;
-      const queue = [[src.x, src.y]];
-      while (queue.length) {
-        const [x, y] = queue.shift();
+    if (sources.length === 0) return Array.from({ length: rows }, () => new Array(cols).fill(null));
+
+    const dists = sources.map(() => Array.from({ length: rows }, () => new Array(cols).fill(Infinity)));
+    sources.forEach((src, i) => {
+      if (!src || src.x < 0 || src.y < 0 || src.x >= cols || src.y >= rows) return;
+      dists[i][src.y][src.x] = 0;
+      if (masks[src.y][src.x] === 0) return;
+      const q = [[src.x, src.y]];
+      while (q.length) {
+        const [x, y] = q.shift();
+        const d = dists[i][y][x];
         const m = masks[y][x];
-        for (const d of DIR_ORDER) {
-          if (!(m & DIRS[d].bit)) continue;
-          let nx = x + DIRS[d].dx, ny = y + DIRS[d].dy;
+        for (const dir of DIR_ORDER) {
+          if (!(m & DIRS[dir].bit)) continue;
+          let nx = x + DIRS[dir].dx, ny = y + DIRS[dir].dy;
           if (wrap) { nx = (nx + cols) % cols; ny = (ny + rows) % rows; }
           if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-          if (colors[ny][nx]) continue;
-          if (!(masks[ny][nx] & DIRS[OPPOSITE[d]].bit)) continue;
-          colors[ny][nx] = src.color;
-          queue.push([nx, ny]);
+          if (!(masks[ny][nx] & DIRS[OPPOSITE[dir]].bit)) continue;
+          if (dists[i][ny][nx] !== Infinity) continue;
+          dists[i][ny][nx] = d + 1;
+          q.push([nx, ny]);
         }
+      }
+    });
+
+    const srcRGB = sources.map(s => parseCSSColor(s.color));
+    const colors = Array.from({ length: rows }, () => new Array(cols).fill(null));
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        let totalW = 0, r = 0, g = 0, b = 0;
+        for (let i = 0; i < sources.length; i++) {
+          const d = dists[i][y][x];
+          if (d === Infinity) continue;
+          const w = d === 0 ? 1e6 : 1 / (d * d);
+          r += srcRGB[i][0] * w; g += srcRGB[i][1] * w; b += srcRGB[i][2] * w;
+          totalW += w;
+        }
+        if (totalW > 0) colors[y][x] = `rgb(${Math.round(r / totalW)}, ${Math.round(g / totalW)}, ${Math.round(b / totalW)})`;
       }
     }
     return colors;
@@ -294,6 +312,26 @@ class PipesDiagram extends HTMLElement {
 
     this.shadowRoot.innerHTML = `<style>:host{display:inline-block;}</style>${parts.join('')}`;
   }
+}
+
+// Parse any CSS color string into [r, g, b] (0–255). Uses canvas to normalize.
+const _colorCache = new Map();
+let _colorCanvas;
+function parseCSSColor(c) {
+  if (_colorCache.has(c)) return _colorCache.get(c);
+  if (!_colorCanvas) _colorCanvas = document.createElement('canvas').getContext('2d');
+  _colorCanvas.fillStyle = '#000';
+  _colorCanvas.fillStyle = c;
+  const s = _colorCanvas.fillStyle;
+  let rgb = [0, 0, 0];
+  if (s.startsWith('#')) {
+    rgb = [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+  } else {
+    const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    if (m) rgb = [+m[1], +m[2], +m[3]];
+  }
+  _colorCache.set(c, rgb);
+  return rgb;
 }
 
 function escapeXML(s) {

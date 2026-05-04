@@ -7,9 +7,12 @@
 //   (c) Box-glyphs: cells="└─┘ / │.│ / ┌─┐"
 //
 // Other attributes:
-//   size="WxH", source="x,y", locked="x,y; x,y",
-//   mark-ends (boolean: × at exposed pipe ends),
-//   wrap (boolean: stubs on grid edge wrap to opposite side),
+//   size="WxH"
+//   sources="x,y; x,y:#08f; ..." — one or more sources, optional :color per source
+//   source="x,y"               — alias for a single source
+//   locked="x,y; x,y"
+//   mark-ends (boolean: × at exposed pipe ends)
+//   wrap (boolean: stubs on grid edge wrap to opposite side)
 //   caption="..."
 
 const DIRS = { U: { dx: 0, dy: -1, bit: 1 }, R: { dx: 1, dy: 0, bit: 2 }, D: { dx: 0, dy: 1, bit: 4 }, L: { dx: -1, dy: 0, bit: 8 } };
@@ -24,7 +27,7 @@ const GLYPH_TO_MASK = {
 
 class PipesDiagram extends HTMLElement {
   static get observedAttributes() {
-    return ['size', 'cells', 'source', 'locked', 'mark-ends', 'wrap', 'caption'];
+    return ['size', 'cells', 'source', 'sources', 'locked', 'mark-ends', 'wrap', 'caption'];
   }
 
   constructor() {
@@ -50,6 +53,18 @@ class PipesDiagram extends HTMLElement {
   static parseCoordList(s) {
     if (!s) return [];
     return s.split(';').map(t => t.trim()).filter(Boolean).map(PipesDiagram.parseCoord);
+  }
+
+  // "x,y" or "x,y:color" — color may contain commas (rgb(...)) so split on first colon only.
+  static parseSourceList(s, defaultColor) {
+    if (!s) return [];
+    return s.split(';').map(t => t.trim()).filter(Boolean).map(tok => {
+      const idx = tok.indexOf(':');
+      const coordPart = idx === -1 ? tok : tok.slice(0, idx);
+      const colorPart = idx === -1 ? defaultColor : tok.slice(idx + 1).trim();
+      const [x, y] = coordPart.split(',').map(Number);
+      return { x, y, color: colorPart };
+    });
   }
 
   // Returns: { masks: number[][], rows, cols }  (masks[y][x] = 4-bit URDL mask)
@@ -115,31 +130,33 @@ class PipesDiagram extends HTMLElement {
     return { masks, rows: masks.length, cols };
   }
 
-  // BFS from source through valid pipe connections (both cells have stub on shared edge).
-  static computeConnected(masks, rows, cols, source, wrap) {
-    const filled = Array.from({ length: rows }, () => new Array(cols).fill(false));
-    if (!source || source.x < 0 || source.y < 0 || source.x >= cols || source.y >= rows) return filled;
-    if (masks[source.y][source.x] === 0) {
-      filled[source.y][source.x] = true;
-      return filled;
-    }
-    const queue = [[source.x, source.y]];
-    filled[source.y][source.x] = true;
-    while (queue.length) {
-      const [x, y] = queue.shift();
-      const m = masks[y][x];
-      for (const d of DIR_ORDER) {
-        if (!(m & DIRS[d].bit)) continue;
-        let nx = x + DIRS[d].dx, ny = y + DIRS[d].dy;
-        if (wrap) { nx = (nx + cols) % cols; ny = (ny + rows) % rows; }
-        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-        if (filled[ny][nx]) continue;
-        if (!(masks[ny][nx] & DIRS[OPPOSITE[d]].bit)) continue;
-        filled[ny][nx] = true;
-        queue.push([nx, ny]);
+  // BFS from each source. Returns rows×cols array of color strings (or null if not filled).
+  // Earlier sources claim cells before later ones; collisions (sources connected via pipes)
+  // keep the earlier color.
+  static computeConnected(masks, rows, cols, sources, wrap) {
+    const colors = Array.from({ length: rows }, () => new Array(cols).fill(null));
+    for (const src of sources) {
+      if (!src || src.x < 0 || src.y < 0 || src.x >= cols || src.y >= rows) continue;
+      if (colors[src.y][src.x]) continue;
+      colors[src.y][src.x] = src.color;
+      if (masks[src.y][src.x] === 0) continue;
+      const queue = [[src.x, src.y]];
+      while (queue.length) {
+        const [x, y] = queue.shift();
+        const m = masks[y][x];
+        for (const d of DIR_ORDER) {
+          if (!(m & DIRS[d].bit)) continue;
+          let nx = x + DIRS[d].dx, ny = y + DIRS[d].dy;
+          if (wrap) { nx = (nx + cols) % cols; ny = (ny + rows) % rows; }
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+          if (colors[ny][nx]) continue;
+          if (!(masks[ny][nx] & DIRS[OPPOSITE[d]].bit)) continue;
+          colors[ny][nx] = src.color;
+          queue.push([nx, ny]);
+        }
       }
     }
-    return filled;
+    return colors;
   }
 
   render() {
@@ -150,7 +167,7 @@ class PipesDiagram extends HTMLElement {
     const C = cssNum('--pp-cell-size', 56);
     const PIPE_W_FRAC = cssNum('--pp-pipe-width', 0.22);
     const BULB_R_FRAC = cssNum('--pp-bulb-radius', 0.20);
-    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.34);
+    const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.10);
     const WALL_W = cssNum('--pp-wall-width', 3);
     const COL = {
       bg: cssVar('--pp-bg', '#fff'),
@@ -166,7 +183,8 @@ class PipesDiagram extends HTMLElement {
 
     const sizeAttr = this.getAttribute('size');
     const cellsAttr = this.getAttribute('cells') || '';
-    const source = PipesDiagram.parseCoord(this.getAttribute('source'));
+    const sourcesAttr = this.getAttribute('sources') || this.getAttribute('source') || '';
+    const sources = PipesDiagram.parseSourceList(sourcesAttr, COL.filled);
     const lockedList = PipesDiagram.parseCoordList(this.getAttribute('locked'));
     const markEnds = this.hasAttribute('mark-ends');
     const wrap = this.hasAttribute('wrap');
@@ -187,7 +205,8 @@ class PipesDiagram extends HTMLElement {
     if (rows === 0 || cols === 0) { this.shadowRoot.innerHTML = ''; return; }
 
     const lockedSet = new Set(lockedList.map(c => `${c.x},${c.y}`));
-    const filled = PipesDiagram.computeConnected(masks, rows, cols, source, wrap);
+    const sourceColorMap = new Map(sources.map(s => [`${s.x},${s.y}`, s.color]));
+    const colorMap = PipesDiagram.computeConnected(masks, rows, cols, sources, wrap);
 
     const W = cols * C, H = rows * C;
     const captionH = captionText ? 28 : 0;
@@ -210,8 +229,8 @@ class PipesDiagram extends HTMLElement {
       for (let x = 0; x < cols; x++) {
         const m = masks[y][x];
         if (m === 0) continue;
-        const isFilled = filled[y][x];
-        const fill = isFilled ? COL.filled : COL.empty;
+        const cellColor = colorMap[y][x];
+        const fill = cellColor || COL.empty;
         const cx = x * C + C / 2, cy = y * C + C / 2;
         const r = C * ELBOW_R_FRAC;
         const { fillPath, wallPaths } = pipePaths(m, x * C, y * C, C, PIPE_W_FRAC, BULB_R_FRAC, r);
@@ -220,8 +239,9 @@ class PipesDiagram extends HTMLElement {
           parts.push(`<path d="${wp}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round"/>`);
         }
 
-        if (source && source.x === x && source.y === y) {
-          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.12}" fill="${COL.source}"/>`);
+        const srcColor = sourceColorMap.get(`${x},${y}`);
+        if (srcColor) {
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.11}" fill="#fff" stroke="${srcColor}" stroke-width="2.5"/>`);
         }
 
         if (markEnds) {

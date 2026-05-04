@@ -13,6 +13,7 @@
 //   locked="x,y; x,y"
 //   mark-ends (boolean: × at exposed pipe ends)
 //   wrap (boolean: stubs on grid edge wrap to opposite side)
+//   interactive (boolean: clicking a non-locked cell rotates it 90° CW)
 //   caption="..."
 
 const DIRS = { U: { dx: 0, dy: -1, bit: 1 }, R: { dx: 1, dy: 0, bit: 2 }, D: { dx: 0, dy: 1, bit: 4 }, L: { dx: -1, dy: 0, bit: 8 } };
@@ -27,16 +28,31 @@ const GLYPH_TO_MASK = {
 
 class PipesDiagram extends HTMLElement {
   static get observedAttributes() {
-    return ['size', 'cells', 'source', 'sources', 'locked', 'mark-ends', 'wrap', 'caption'];
+    return ['size', 'cells', 'source', 'sources', 'locked', 'mark-ends', 'wrap', 'caption', 'interactive'];
   }
 
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
+    this._needsReparse = true;
+    this.shadowRoot.addEventListener('click', (e) => {
+      if (!this.hasAttribute('interactive')) return;
+      const target = e.composedPath().find(el => el && el.dataset && el.dataset.cell);
+      if (!target) return;
+      const [x, y] = target.dataset.cell.split(',').map(Number);
+      if (this._lockedSet && this._lockedSet.has(`${x},${y}`)) return;
+      if (!this._masks) return;
+      const m = this._masks[y][x];
+      this._masks[y][x] = ((m << 1) | (m >> 3)) & 0xF;
+      this.render();
+    });
   }
 
   connectedCallback() { this.render(); }
-  attributeChangedCallback() { this.render(); }
+  attributeChangedCallback(name) {
+    if (name === 'cells' || name === 'size') this._needsReparse = true;
+    this.render();
+  }
 
   static parseSize(s) {
     if (!s) return null;
@@ -190,21 +206,26 @@ class PipesDiagram extends HTMLElement {
     const wrap = this.hasAttribute('wrap');
     const captionText = this.getAttribute('caption') || '';
 
-    let { masks, rows, cols } = PipesDiagram.parseCells(cellsAttr);
-
-    if (sizeAttr) {
-      const sz = PipesDiagram.parseSize(sizeAttr);
-      if (sz) {
-        cols = Math.max(cols, sz.w);
-        rows = Math.max(rows, sz.h);
-        while (masks.length < rows) masks.push([]);
-        masks.forEach(r => { while (r.length < cols) r.push(0); });
+    if (this._needsReparse || !this._masks) {
+      let { masks, rows, cols } = PipesDiagram.parseCells(cellsAttr);
+      if (sizeAttr) {
+        const sz = PipesDiagram.parseSize(sizeAttr);
+        if (sz) {
+          cols = Math.max(cols, sz.w);
+          rows = Math.max(rows, sz.h);
+          while (masks.length < rows) masks.push([]);
+          masks.forEach(r => { while (r.length < cols) r.push(0); });
+        }
       }
+      this._masks = masks; this._rows = rows; this._cols = cols;
+      this._needsReparse = false;
     }
+    const masks = this._masks, rows = this._rows, cols = this._cols;
 
     if (rows === 0 || cols === 0) { this.shadowRoot.innerHTML = ''; return; }
 
     const lockedSet = new Set(lockedList.map(c => `${c.x},${c.y}`));
+    this._lockedSet = lockedSet;
     const sourceColorMap = new Map(sources.map(s => [`${s.x},${s.y}`, s.color]));
     const colorMap = PipesDiagram.computeConnected(masks, rows, cols, sources, wrap);
 
@@ -220,7 +241,8 @@ class PipesDiagram extends HTMLElement {
       for (let x = 0; x < cols; x++) {
         const isLocked = lockedSet.has(`${x},${y}`);
         const fill = isLocked ? COL.locked : COL.bg;
-        parts.push(`<rect x="${x * C}" y="${y * C}" width="${C}" height="${C}" fill="${fill}" stroke="${COL.grid}" stroke-width="1"/>`);
+        const cursor = (this.hasAttribute('interactive') && !isLocked) ? ' style="cursor:pointer"' : '';
+        parts.push(`<rect data-cell="${x},${y}" x="${x * C}" y="${y * C}" width="${C}" height="${C}" fill="${fill}" stroke="${COL.grid}" stroke-width="1"${cursor}/>`);
       }
     }
 
@@ -234,14 +256,14 @@ class PipesDiagram extends HTMLElement {
         const cx = x * C + C / 2, cy = y * C + C / 2;
         const r = C * ELBOW_R_FRAC;
         const { fillPath, wallPaths } = pipePaths(m, x * C, y * C, C, PIPE_W_FRAC, BULB_R_FRAC, r);
-        parts.push(`<path d="${fillPath}" fill="${fill}" stroke="none"/>`);
+        parts.push(`<path d="${fillPath}" fill="${fill}" stroke="none" pointer-events="none"/>`);
         for (const wp of wallPaths) {
-          parts.push(`<path d="${wp}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round"/>`);
+          parts.push(`<path d="${wp}" fill="none" stroke="${COL.wall}" stroke-width="${WALL_W}" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>`);
         }
 
         const srcColor = sourceColorMap.get(`${x},${y}`);
         if (srcColor) {
-          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.11}" fill="#fff" stroke="${srcColor}" stroke-width="2.5"/>`);
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.11}" fill="#fff" stroke="${srcColor}" stroke-width="2.5" pointer-events="none"/>`);
         }
 
         if (markEnds) {
@@ -258,8 +280,8 @@ class PipesDiagram extends HTMLElement {
             const tipY = cy + DIRS[d].dy * C / 2;
             const r = C * 0.08;
             const lines = `<line x1="${tipX - r}" y1="${tipY - r}" x2="${tipX + r}" y2="${tipY + r}"/><line x1="${tipX - r}" y1="${tipY + r}" x2="${tipX + r}" y2="${tipY - r}"/>`;
-            parts.push(`<g stroke="#fff" stroke-width="6" stroke-linecap="round">${lines}</g>`);
-            parts.push(`<g stroke="${COL.mark}" stroke-width="2.5" stroke-linecap="round">${lines}</g>`);
+            parts.push(`<g stroke="#fff" stroke-width="6" stroke-linecap="round" pointer-events="none">${lines}</g>`);
+            parts.push(`<g stroke="${COL.mark}" stroke-width="2.5" stroke-linecap="round" pointer-events="none">${lines}</g>`);
           }
         }
       }

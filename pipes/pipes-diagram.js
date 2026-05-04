@@ -237,7 +237,9 @@ class PipesDiagram extends HTMLElement {
             const tipX = cx + DIRS[d].dx * C / 2;
             const tipY = cy + DIRS[d].dy * C / 2;
             const r = C * 0.08;
-            parts.push(`<g stroke="${COL.mark}" stroke-width="2.5" stroke-linecap="round"><line x1="${tipX - r}" y1="${tipY - r}" x2="${tipX + r}" y2="${tipY + r}"/><line x1="${tipX - r}" y1="${tipY + r}" x2="${tipX + r}" y2="${tipY - r}"/></g>`);
+            const lines = `<line x1="${tipX - r}" y1="${tipY - r}" x2="${tipX + r}" y2="${tipY + r}"/><line x1="${tipX - r}" y1="${tipY + r}" x2="${tipX + r}" y2="${tipY - r}"/>`;
+            parts.push(`<g stroke="#fff" stroke-width="6" stroke-linecap="round">${lines}</g>`);
+            parts.push(`<g stroke="${COL.mark}" stroke-width="2.5" stroke-linecap="round">${lines}</g>`);
           }
         }
       }
@@ -268,9 +270,9 @@ function pipePaths(mask, x0, y0, s, pipeFrac, bulbFrac, r) {
   if (stubCount === 1) return bulbPaths(open, x0, y0, s, w, bulbFrac);
 
   const segs = buildSegs(open, x0, y0, s, a);
-  const cornerR = Math.min(r, a * 0.95);
-  const fillPath = buildClosedPath(segs, cornerR);
-  const wallPaths = buildWallRuns(segs, cornerR);
+  const innerR = Math.min(r, a * 0.95);
+  const fillPath = buildClosedPath(segs, innerR, w);
+  const wallPaths = buildWallRuns(segs, innerR, w);
   return { fillPath, wallPaths };
 }
 
@@ -298,7 +300,7 @@ function unitVec(p, q) {
   return [dx / len, dy / len];
 }
 
-function buildClosedPath(segs, r) {
+function buildClosedPath(segs, rIn, w) {
   const n = segs.length;
   const verts = segs.map(s => s.from);
   let d = '';
@@ -318,9 +320,10 @@ function buildClosedPath(segs, r) {
       const outDir = unitVec(v, next);
       const cross = inDir[0] * outDir[1] - inDir[1] * outDir[0];
       if (Math.abs(cross) > 1e-6) {
+        const sweep = cross > 0 ? 1 : 0;
+        const r = sweep === 1 ? rIn + w : rIn;
         const entry = [v[0] - r * inDir[0], v[1] - r * inDir[1]];
         const exit = [v[0] + r * outDir[0], v[1] + r * outDir[1]];
-        const sweep = cross > 0 ? 1 : 0;
         if (!started) { d += `M ${entry[0]} ${entry[1]}`; started = true; }
         else d += ` L ${entry[0]} ${entry[1]}`;
         d += ` A ${r} ${r} 0 0 ${sweep} ${exit[0]} ${exit[1]}`;
@@ -341,14 +344,12 @@ function buildClosedPath(segs, r) {
   return d;
 }
 
-function buildWallRuns(segs, r) {
+function buildWallRuns(segs, rIn, w) {
   const n = segs.length;
-  // Find a tip to anchor the start; if no tips, the whole loop is one closed wall.
   let firstTip = -1;
   for (let i = 0; i < n; i++) if (segs[i].isTip) { firstTip = i; break; }
   if (firstTip === -1) {
-    // No exposed tips (shouldn't happen with stubCount > 0 in our cases, but fallback)
-    return [buildClosedPath(segs, r)];
+    return [buildClosedPath(segs, rIn, w)];
   }
 
   const runs = [];
@@ -364,10 +365,10 @@ function buildWallRuns(segs, r) {
   }
   if (cur) runs.push(cur);
 
-  return runs.map(run => buildOpenRunPath(segs, run, r));
+  return runs.map(run => buildOpenRunPath(segs, run, rIn, w));
 }
 
-function buildOpenRunPath(segs, runIdxs, r) {
+function buildOpenRunPath(segs, runIdxs, rIn, w) {
   const verts = [segs[runIdxs[0]].from];
   for (const idx of runIdxs) verts.push(segs[idx].to);
   const m = verts.length;
@@ -378,10 +379,11 @@ function buildOpenRunPath(segs, runIdxs, r) {
     const inDir = unitVec(prev, v);
     const outDir = unitVec(v, next);
     const cross = inDir[0] * outDir[1] - inDir[1] * outDir[0];
-    if (Math.abs(cross) < 1e-6) continue; // collinear — skip
+    if (Math.abs(cross) < 1e-6) continue;
+    const sweep = cross > 0 ? 1 : 0;
+    const r = sweep === 1 ? rIn + w : rIn;
     const entry = [v[0] - r * inDir[0], v[1] - r * inDir[1]];
     const exit = [v[0] + r * outDir[0], v[1] + r * outDir[1]];
-    const sweep = cross > 0 ? 1 : 0;
     d += ` L ${entry[0]} ${entry[1]} A ${r} ${r} 0 0 ${sweep} ${exit[0]} ${exit[1]}`;
   }
   d += ` L ${verts[m - 1][0]} ${verts[m - 1][1]}`;

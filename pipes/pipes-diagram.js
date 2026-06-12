@@ -185,6 +185,16 @@ class PipesDiagram extends HTMLElement {
   // BFS from each source independently, recording distance from each source to every cell.
   // Returns rows×cols of color strings (inverse-distance² weighted blend of source colors),
   // or null if no source reaches the cell.
+  static _measureCaption(text) {
+    if (!PipesDiagram._captionCtx) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = 'italic 13px system-ui, -apple-system, sans-serif';
+      PipesDiagram._captionCtx = ctx;
+    }
+    return PipesDiagram._captionCtx.measureText(text).width;
+  }
+
   static computeConnected(masks, rows, cols, sources, wrap, lBoost = 1, cBoost = 1) {
     if (sources.length === 0) return Array.from({ length: rows }, () => new Array(cols).fill(null));
 
@@ -240,6 +250,7 @@ class PipesDiagram extends HTMLElement {
     const ELBOW_R_FRAC = cssNum('--pp-elbow-radius', 0.08);
     const WALL_W = cssNum('--pp-wall-width', 3);
     const X_SIZE_FRAC = cssNum('--pp-x-size', 0.10);
+    const SOURCE_DOT_FRAC = cssNum('--pp-source-dot', 0.11);
     const BLEND_W = Math.max(0, Math.min(1, cssNum('--pp-blend-width', 1)));
     const COL = {
       bg: cssVar('--pp-bg', '#fff'),
@@ -297,12 +308,16 @@ class PipesDiagram extends HTMLElement {
     const W = cols * C, H = rows * C;
     const captionH = captionText ? 28 : 0;
     const totalH = H + captionH;
+    const captionPxW = captionText ? PipesDiagram._measureCaption(captionText) : 0;
+    const svgW = Math.max(W, Math.ceil(captionPxW) + 16);
+    const gridDx = (svgW - W) / 2;
 
     const parts = [];
     const defs = [];
     const uid = (this._uid ||= Math.random().toString(36).slice(2, 8));
-    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}" viewBox="0 0 ${W} ${totalH}">`);
+    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${totalH}" viewBox="0 0 ${svgW} ${totalH}">`);
     parts.push('<defs>__DEFS__</defs>');
+    parts.push(`<g transform="translate(${gridDx},0)">`);
     const hatchId = `pp-hatch-${uid}`;
     const HW = Math.max(1, cssNum('--pp-hatch-width', 4));
     defs.push(`<pattern id="${hatchId}" patternUnits="userSpaceOnUse" width="${HW * 2}" height="${HW * 2}" patternTransform="rotate(45)"><rect width="${HW}" height="${HW * 2}" fill="${COL.bg}"/><rect x="${HW}" width="${HW}" height="${HW * 2}" fill="${COL.locked}"/></pattern>`);
@@ -395,7 +410,7 @@ class PipesDiagram extends HTMLElement {
             }
           }
           // White center dot as the source marker
-          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * 0.11}" fill="#fff" pointer-events="none"/>`);
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${C * SOURCE_DOT_FRAC}" fill="#fff" pointer-events="none"/>`);
         }
 
         if (markEnds) {
@@ -420,8 +435,9 @@ class PipesDiagram extends HTMLElement {
       }
     }
 
+    parts.push('</g>');
     if (captionText) {
-      parts.push(`<text x="${W / 2}" y="${H + captionH * 0.7}" text-anchor="middle" fill="${COL.caption}" font-size="13" font-style="italic">${escapeXML(captionText)}</text>`);
+      parts.push(`<text x="${svgW / 2}" y="${H + captionH * 0.7}" text-anchor="middle" fill="${COL.caption}" font-size="13" font-style="italic">${escapeXML(captionText)}</text>`);
     }
     parts.push('</svg>');
 

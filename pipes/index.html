@@ -13,13 +13,13 @@
     #panel { background: #f5f5f5; border: 1px solid #ddd; border-radius: 6px; padding: 0.75rem 1rem; margin: 1rem 0 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem 1rem; font-size: 0.85rem; }
     #panel label { display: flex; align-items: center; gap: 0.5rem; }
     #panel input[type=range] { flex: 1; }
-    #panel input[type=color] { width: 2rem; height: 1.5rem; padding: 0; border: 1px solid #bbb; background: none; }
+    #panel input[type=color] { width: 2rem; height: 1.5rem; padding: 0; border: 1px solid #888; border-radius: 4px; background: none; overflow: hidden; cursor: pointer; }
+    #panel input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+    #panel input[type=color]::-webkit-color-swatch { border: none; border-radius: 0; }
+    #panel input[type=color]::-moz-color-swatch { border: none; border-radius: 0; }
     #panel input[type=range].lc-grad { -webkit-appearance: none; appearance: none; height: 14px; border-radius: 3px; border: 1px solid #888; }
     #panel input[type=range].lc-grad::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 18px; border-radius: 2px; background: rgba(255,255,255,0.5); border: 1px solid rgba(0,0,0,0.5); backdrop-filter: blur(3px); cursor: ew-resize; }
     #panel input[type=range].lc-grad::-moz-range-thumb { width: 12px; height: 18px; border-radius: 2px; background: rgba(255,255,255,0.5); border: 1px solid rgba(0,0,0,0.5); cursor: ew-resize; }
-    .color-cell { display: inline-flex; align-items: center; gap: 4px; flex: 1; }
-    .color-cell input[type=range] { flex: 1; min-width: 30px; height: 4px; }
-    .alpha-track { background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 8px 8px; background-position: 0 0, 0 4px, 4px -4px, -4px 0; }
     #panel output { font-variant-numeric: tabular-nums; min-width: 3em; text-align: right; color: #555; }
     body.lemmas { counter-reset: lemma-counter; line-height: 1.6; }
     details.axioms { margin: 2rem 0 1.5rem; background: #eef0f4; border-radius: 10px; padding: 18px 22px; }
@@ -34,7 +34,14 @@
     .axiom h2 { margin: 0; font-size: 1.15em; color: #666; }
     .axiom p { margin: 0 0 14px; }
     .diagrams { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: center; }
-    @media (max-width: 720px) { .axiom { grid-template-columns: 1fr; } }
+    .lemma { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin-bottom: 28px; counter-increment: lemma-counter; align-items: start; }
+    .lemma-text { background: white; border-radius: 10px; padding: 22px 24px; box-shadow: 0 2px 8px rgba(0,0,0,.08); border-left: 5px solid #1a1a6e; }
+    .lemma-text > :last-child { margin-bottom: 0; }
+    .lemma-header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    .lemma-num { font-size: .75em; font-weight: 700; background: #1a1a6e; color: white; padding: 2px 9px; border-radius: 4px; letter-spacing: .5px; white-space: nowrap; }
+    .lemma h2 { margin: 0; font-size: 1.15em; color: #1a1a6e; }
+    .lemma p { margin: 0 0 14px; }
+    @media (max-width: 720px) { .axiom, .lemma { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body class="lemmas">
@@ -48,21 +55,52 @@
     <div class="axiom-text">
       <div class="axiom-header">
         <span class="axiom-num">AXIOM 1</span>
-        <span class="scope-badge" title="Only applies on bounded grids; on wrapped grids there is no corner.">Bounded</span>
-        <h2>Corner elbow faces inward</h2>
+        <span class="scope-badge" title="Only applies on bounded grids; on wrapped grids there are no boundary walls.">Bounded</span>
+        <h2>Boundary cells face inward</h2>
       </div>
-      <p>An elbow (L-shape) placed in a corner cell has only one legal
-         orientation: both of its stubs must point into the grid. The other
-         three rotations would push at least one stub into the outer wall.</p>
+      <p>No pipe stub may cross the outer wall of the grid. This forces
+         the orientation of any cell on the boundary whose shape has at
+         least one constrained direction:</p>
+      <ul style="margin: 0 0 14px 22px;">
+        <li>An <strong>elbow</strong> in a corner has both its stubs pointing inward.</li>
+        <li>A <strong>T</strong> on an edge has its missing stub pointing outward.</li>
+      </ul>
+      <p>Single-stub and straight pieces are similarly constrained when
+         a stub would otherwise leave the grid.</p>
     </div>
     <div class="diagrams">
       <pipes-diagram
         cells="6 0 C / 0 0 0 / 3 0 9"
-        caption="All four corner elbows face inward">
+        caption="Corner elbows face inward">
+      </pipes-diagram>
+      <pipes-diagram
+        cells="0 E 0 / 7 0 D / 0 B 0"
+        caption="Edge T's face inward (missing stub points out)">
       </pipes-diagram>
     </div>
   </div>
 </details>
+
+<h2 style="margin: 2rem 0 1rem; color: #1a1a6e;">Lemmas</h2>
+
+<div class="lemma" id="lemma-1">
+  <div class="lemma-text">
+    <div class="lemma-header"><span class="lemma-num">LEMMA 1</span><h2>Trapped 1-node</h2></div>
+    <p>If a 1-node (single-stub cell) has all but one of its in-grid
+       neighbors also being 1-nodes, its stub must point at the
+       exceptional neighbor.</p>
+    <p>Two 1-nodes facing each other form a closed two-cell network
+       with no further outlet; that pair is only a valid solution if it
+       contains a source. Outside that special case, every 1-node
+       neighbor is forbidden, leaving only the exceptional one.</p>
+  </div>
+  <div class="diagrams">
+    <pipes-diagram
+      cells="4 4 / 3 9"
+      caption="Corner 1-node (top-left) forced down toward the elbow, away from the 1-node to its right">
+    </pipes-diagram>
+  </div>
+</div>
 
   <div id="panel">
     <label>cell-size <input type="range" min="24" max="96" step="1" value="56" data-var="--pp-cell-size" data-unit=""><output>56</output></label>
@@ -72,19 +110,27 @@
     <label>wall-width <input type="range" min="1" max="8" step="0.5" value="3" data-var="--pp-wall-width"><output>3</output></label>
     <label>hatch-width <input type="range" min="1" max="16" step="0.5" value="4" data-var="--pp-hatch-width"><output>4</output></label>
     <label>x-size <input type="range" min="0.02" max="0.20" step="0.01" value="0.10" data-var="--pp-x-size"><output>0.10</output></label>
-    <label>oklch L <input type="range" class="lc-grad" id="lc-l" min="0.2" max="0.95" step="0.01" value="0.91" data-var="--pp-oklch-l"><output>0.91</output></label>
-    <label>oklch C <input type="range" class="lc-grad" id="lc-c" min="0" max="0.4" step="0.005" value="0.085" data-var="--pp-oklch-c"><output>0.085</output></label>
+    <label>source-dot <input type="range" min="0.02" max="0.30" step="0.01" value="0.11" data-var="--pp-source-dot"><output>0.11</output></label>
     <label>blend-width <input type="range" min="0" max="1" step="0.01" value="1" data-var="--pp-blend-width"><output>1.00</output></label>
-    <label>bg <span class="color-cell"><input type="color" value="#ffffff" data-var="--pp-bg"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>grid <span class="color-cell"><input type="color" value="#e0e0e0" data-var="--pp-grid"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>locked <span class="color-cell"><input type="color" value="#999999" data-var="--pp-locked"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>empty <span class="color-cell"><input type="color" value="#ffffff" data-var="--pp-empty"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>wall <span class="color-cell"><input type="color" value="#000000" data-var="--pp-wall"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>locked-wall <span class="color-cell"><input type="color" value="#000000" data-var="--pp-locked-wall"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>source <span class="color-cell"><input type="color" value="#1a8a7c" data-var="--pp-source"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>mark <span class="color-cell"><input type="color" value="#cc0000" data-var="--pp-mark"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label>caption <span class="color-cell"><input type="color" value="#666666" data-var="--pp-caption"><input type="range" class="alpha-track" min="0" max="1" step="0.01" value="1"></span></label>
-    <label style="grid-column:1/-1;">palette-count <input type="range" id="palette-count" min="1" max="16" step="1" value="10" list="palette-count-ticks" style="flex:1;"><output id="palette-count-out">10</output>
+    <label>bg <input type="color" value="#ffffff" data-var="--pp-bg"></label>
+    <label>grid <input type="color" value="#e0e0e0" data-var="--pp-grid"></label>
+    <label>locked <input type="color" value="#999999" data-var="--pp-locked"></label>
+    <label>empty <input type="color" value="#ffffff" data-var="--pp-empty"></label>
+    <label>wall <input type="color" value="#000000" data-var="--pp-wall"></label>
+    <label>locked-wall <input type="color" value="#000000" data-var="--pp-locked-wall"></label>
+    <label>source <input type="color" value="#1a8a7c" data-var="--pp-source"></label>
+    <label>mark <input type="color" value="#cc0000" data-var="--pp-mark"></label>
+    <label>caption <input type="color" value="#666666" data-var="--pp-caption"></label>
+    <label style="grid-column:1/-1; display:grid; grid-template-columns: auto 1fr auto auto 1fr auto auto 1fr auto; gap: 0 0.5rem; align-items:center;">
+      <span>palette-count</span>
+      <input type="range" id="palette-count" min="1" max="16" step="1" value="10" list="palette-count-ticks">
+      <output id="palette-count-out">10</output>
+      <span>oklch L</span>
+      <input type="range" class="lc-grad" id="lc-l" min="0.2" max="0.95" step="0.01" value="0.91" data-var="--pp-oklch-l">
+      <output>0.91</output>
+      <span>oklch C</span>
+      <input type="range" class="lc-grad" id="lc-c" min="0" max="0.4" step="0.005" value="0.085" data-var="--pp-oklch-c">
+      <output>0.085</output>
       <datalist id="palette-count-ticks">
         <option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="15"></option><option value="16"></option>
       </datalist>
@@ -256,21 +302,6 @@
     const inputs = document.querySelectorAll('#panel input[data-var]');
     const defaults = new Map([...inputs].map(i => [i, i.value]));
     const rerender = () => document.querySelectorAll('pipes-diagram').forEach(d => d.render && d.render());
-    function setColorVar(colorInp, alphaInp) {
-      const a = alphaInp ? +alphaInp.value : 1;
-      const hex = colorInp.value;
-      if (a >= 0.999) {
-        document.documentElement.style.setProperty(colorInp.dataset.var, hex);
-      } else {
-        const aa = Math.round(a * 255).toString(16).padStart(2, '0');
-        document.documentElement.style.setProperty(colorInp.dataset.var, hex + aa);
-      }
-    }
-    document.querySelectorAll('#panel .color-cell').forEach(cell => {
-      const c = cell.querySelector('input[type=color]');
-      const a = cell.querySelector('input[type=range]');
-      a.addEventListener('input', () => { setColorVar(c, a); rerender(); });
-    });
     inputs.forEach(inp => {
       const out = inp.type === 'range' ? inp.nextElementSibling : null;
       inp.addEventListener('input', () => {
@@ -280,12 +311,6 @@
           rebuildBand();
           rebuildLCSliders();
           applyPalette();
-          return;
-        }
-        if (inp.type === 'color') {
-          const a = inp.parentElement.querySelector('input[type=range]');
-          setColorVar(inp, a);
-          rerender();
           return;
         }
         rerender();
@@ -328,7 +353,6 @@
         document.documentElement.style.removeProperty(inp.dataset.var);
         if (inp.type === 'range') inp.nextElementSibling.value = inp.value;
       });
-      document.querySelectorAll('#panel .color-cell input[type=range]').forEach(a => { a.value = 1; });
       paletteHues.length = 0;
       defaultHues.forEach(h => paletteHues.push(h));
       countInput.value = paletteHues.length;
